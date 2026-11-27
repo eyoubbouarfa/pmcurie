@@ -243,3 +243,12 @@ a.banniere{display:block}
 .import-wa{background:var(--menthe);border-color:transparent}
 .import-wa .btn{margin-top:4px}
 label.btn{display:flex;flex-direction:row;font-size:16px;color:#fff}
+
+.evt.evt-trancher .evt-corps{background:var(--blanc);border:2px dashed var(--corail)}
+.evt.evt-retenu .evt-corps{background:var(--menthe);border:2px solid var(--sauge)}
+.etiq.trancher{background:var(--corail);color:#fff}
+.etiq.retenu{background:var(--sauge);color:#fff}
+.puce-evt.puce-trancher{background:var(--blanc);border:1.5px dashed var(--corail)}
+.puce-evt.puce-trancher i{font-style:normal;font-weight:800;color:var(--corail);font-size:12px}
+.pastilles i.t,.legende i.t{background:var(--blanc);border:1.5px dashed var(--corail)}
+.txt-trancher{color:var(--corail)}

@@ -178,7 +178,7 @@ async function pageAccueil() {
   const derniere = +(localStorage.getItem('vu-accueil') || 0);
   const nouveauxDocs = docs.filter((d) => d.cree && new Date(d.cree).getTime() > derniere).length;
   const debutJour = new Date(); debutJour.setHours(0, 0, 0, 0);
-  const prochains = evts.filter((e) => new Date(e.debut) >= debutJour).sort((a, b) => a.debut.localeCompare(b.debut)).slice(0, 2);
+  const prochains = agendaAvecVotes(evts, votes).filter((e) => new Date(e.debut) >= debutJour).sort((a, b) => a.debut.localeCompare(b.debut)).slice(0, 2);
   const heureJ = maintenant.getHours();
   const salut = heureJ < 18 ? 'Bonjour' : 'Bonsoir';
   const tuile = (href, icone, chiffre, libelle, fort) => `<a class="tuile ${fort ? 'forte' : ''}" href="${href}">${ico(icone, 22)}<b>${chiffre}</b><span>${libelle}</span></a>`;
@@ -193,7 +193,7 @@ async function pageAccueil() {
       </div>
       <h3 class="titre-groupe">À venir</h3>
       ${prochains.length ? prochains.map((e) => `<a class="carte prochain" href="#agenda"><span class="date-bloc"><b>${new Date(e.debut).getDate()}</b><small>${new Date(e.debut).toLocaleDateString('fr-FR', { month: 'short' })}</small></span>
-        <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
+        <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}${e.statut === 'trancher' ? ' · <b class="txt-trancher">à trancher</b>' : ''}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
       <a class="btn" href="#sujets">Ouvrir les discussions</a>
       ${/^emmanuelle/i.test((me.prenom || '').trim()) && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Reprendre WhatsApp</b>
         <small class="bloc">Seuls les nouveaux messages sont ajoutés, jamais en double. ${/iphone|ipad/i.test(navigator.userAgent) ? 'Dans WhatsApp : nom du groupe, Exporter la discussion, Sans médias, Enregistrer dans Fichiers. Puis touche le bouton.' : 'Plus rapide : dans WhatsApp, ⋮, Plus, Exporter la discussion, Sans médias, puis choisis P&amp;M Curie.'}</small>
@@ -280,7 +280,7 @@ async function pageSujet(id) {
   const s = sujets.find((x) => x.id === id);
   if (!s) { location.hash = '#sujets'; return; }
   marquerVu(id);
-  const mesEvts = evts.filter((e) => e.sujet_id === id);
+  const mesEvts = agendaAvecVotes(evts, votes).filter((e) => e.sujet_id === id);
   const admin = me.role === 'admin';
   const ouvertsIci = votes.filter((v) => new Date(v.cloture) > new Date());
   const fil = [...msgs.map((m) => ({ t: 'm', d: m.cree, m })), ...votes.filter((v) => !ouvertsIci.includes(v)).map((v) => ({ t: 'v', d: v.cree, v }))].sort((a, b) => a.d.localeCompare(b.d));
@@ -379,8 +379,60 @@ function carteVote(v) {
   </div>`;
 }
 
+/* ------------------------------------- dates proposées dans les votes */
+const JOURS_SEM = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+function dateOption(libelle, ref) {
+  const t = libelle.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const trouvees = detecterDates(libelle, ref);
+  if (trouvees.length) return trouvees[0];
+  const m = t.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)?\s*(1er|\d{1,2})\b(?!\s*h)/);
+  if (!m) return null;
+  const j = m[2] === '1er' ? 1 : +m[2];
+  if (j < 1 || j > 31) return null;
+  const h = t.match(/(\d{1,2})\s*h\s*(\d{2})?/);
+  const base = new Date(ref); base.setHours(0, 0, 0, 0); base.setDate(base.getDate() - 2);
+  for (let k = 0; k < 120; k++) {
+    const d = new Date(base); d.setDate(d.getDate() + k);
+    if (d.getDate() !== j) continue;
+    if (m[1] && JOURS_SEM[d.getDay()] !== m[1]) continue;
+    d.setHours(h ? +h[1] : 9, h && h[2] ? +h[2] : 0);
+    return { date: d, avecHeure: !!h };
+  }
+  return null;
+}
+// Agenda = dates enregistrées + dates proposées par les votes.
+// Vote ouvert : toutes les dates proposées, marquées « à trancher ». Vote clos : seule la date retenue.
+function agendaAvecVotes(evts, votes) {
+  const maint = new Date(), memeJour = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+  const virtuels = [], masques = new Set();
+  for (const v of votes) {
+    const ref = new Date(v.cree || Date.now());
+    const dates = v.options.map((o, i) => ({ i, o, d: dateOption(o, ref) })).filter((x) => x.d);
+    if (dates.length < 2) continue;
+    evts.forEach((e) => { if (e.sujet_id === v.sujet_id && (e.statut === 'provisoire' || /^vote|^sondage/i.test(e.source || '')) && dates.some((x) => memeJour(x.d.date, e.debut))) masques.add(e.id); });
+    const ouvert = new Date(v.cloture) > maint;
+    const max = Math.max(...dates.map((x) => v.comptes[x.i] || 0));
+    const gagnants = dates.filter((x) => (v.comptes[x.i] || 0) === max);
+    const garder = ouvert || gagnants.length > 1 ? dates : gagnants;
+    for (const x of garder) {
+      const n = v.comptes[x.i] || 0;
+      const trancher = ouvert || gagnants.length > 1;
+      virtuels.push({ id: `vote-${v.id}-${x.i}`, vote_id: v.id, sujet_id: v.sujet_id, titre: v.question, debut: x.d.date.toISOString(), avecHeure: x.d.avecHeure,
+        horaire: x.o.split('·').slice(1).join('·').trim(), lieu: '', statut: trancher ? 'trancher' : 'retenu',
+        source: trancher ? `${x.o} · ${n} parent${n > 1 ? 's' : ''}${ouvert ? ` · vote jusqu'au ${jour(v.cloture)}` : ' · égalité'}` : `Retenu par le vote · ${n} parent${n > 1 ? 's' : ''}` });
+    }
+  }
+  return [...evts.filter((e) => !masques.has(e.id)), ...virtuels].sort((a, b) => a.debut.localeCompare(b.debut));
+}
+const heureEvt = (e) => e.vote_id && !e.avecHeure ? (e.horaire || 'Heure à préciser') : heure(e.debut);
+
 function carteEvt(e) {
   const passe = new Date(e.debut) < new Date();
+  if (e.vote_id) return `<div class="evt ${passe ? 'passe' : ''} ${e.statut === 'trancher' ? 'evt-trancher' : 'evt-retenu'}">
+    <div class="evt-date"><small>${esc(jour(e.debut).split(' ')[0].toUpperCase())}</small><b>${new Date(e.debut).getDate()}</b><small>${esc(new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(e.debut)))}</small></div>
+    <div class="evt-corps"><b>${esc(e.titre)}</b><span>${esc(heureEvt(e))}</span>
+      <div class="etiquettes">${e.statut === 'trancher' ? '<span class="etiq trancher">À trancher</span>' : '<span class="etiq retenu">Date retenue</span>'}<span class="etiq">${esc(e.source)}</span></div>
+      ${e.statut === 'trancher' ? `<div class="rangee"><a class="lien-btn" href="#votes">Voir le vote</a></div>` : ''}</div></div>`;
   return `<div class="evt ${passe ? 'passe' : ''} ${e.statut === 'provisoire' ? 'provisoire' : ''}">
     <div class="evt-date"><small>${esc(jour(e.debut).split(' ')[0].toUpperCase())}</small><b>${new Date(e.debut).getDate()}</b><small>${esc(new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(e.debut)))}</small></div>
     <div class="evt-corps"><b>${esc(e.titre)}</b><span>${heure(e.debut)}${e.lieu ? ' · ' + esc(e.lieu) : ''}</span>
@@ -558,7 +610,8 @@ function reduireImage(fic, max = 1600) {
 
 /* ---------------------------------------------------------- agenda */
 async function pageAgenda() {
-  const [evts, sujets] = await Promise.all([store.evenements(), store.sujets()]);
+  const [evtsBruts, sujets, votesTous] = await Promise.all([store.evenements(), store.sujets(), store.votes()]);
+  const evts = agendaAvecVotes(evtsBruts, votesTous);
   const vue = etat.vueAgenda || 'liste';
   const ref = etat.refAgenda ? new Date(etat.refAgenda) : new Date();
   const maint = new Date(), auj = maint.toDateString();
@@ -582,7 +635,7 @@ async function pageAgenda() {
     corps = jours.map((d) => {
       const l = duJour(d);
       return `<div class="jour-ligne ${d.toDateString() === auj ? 'auj' : ''}"><div class="jour-tete"><small>${esc(fmt({ weekday: 'short' }, d).replace('.', '').toUpperCase())}</small><b>${d.getDate()}</b></div>
-        <div class="jour-evts">${l.length ? l.map((e) => `<a class="puce-evt ${e.statut === 'provisoire' ? 'prov' : ''}" href="#sujet-${e.sujet_id}"><b>${heure(e.debut)}</b> ${esc(e.titre)}</a>`).join('') : '<span class="petit">—</span>'}</div></div>`;
+        <div class="jour-evts">${l.length ? l.map((e) => `<a class="puce-evt ${e.statut === 'provisoire' ? 'prov' : ''} ${e.statut === 'trancher' ? 'puce-trancher' : ''}" href="${e.statut === 'trancher' ? '#votes' : '#sujet-' + e.sujet_id}"><b>${esc(heureEvt(e))}</b> ${e.statut === 'trancher' ? '<i>À trancher</i> ' : ''}${esc(e.titre)}</a>`).join('') : '<span class="petit">—</span>'}</div></div>`;
     }).join('');
   } else {
     const premier = new Date(ref.getFullYear(), ref.getMonth(), 1);
@@ -593,8 +646,8 @@ async function pageAgenda() {
     corps = `<div class="mois"><div class="mois-tete">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span>${j}</span>`).join('')}</div><div class="mois-grille">${cases.map((d) => {
       const l = duJour(d); const hors = d.getMonth() !== premier.getMonth();
       const cls = [hors ? 'hors' : '', d.toDateString() === auj ? 'auj' : '', choisi && d.toDateString() === choisi.toDateString() ? 'choisi' : '', l.length ? 'evt' : ''].join(' ');
-      return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
-    }).join('')}</div></div><div class="legende"><span><i style="background:#D9B8D1"></i>Confirmée</span><span><i style="background:#D4AE62"></i>Provisoire</span></div>`;
+      return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'trancher' ? 't' : e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
+    }).join('')}</div></div><div class="legende"><span><i style="background:#D9B8D1"></i>Confirmée</span><span><i style="background:#D4AE62"></i>Provisoire</span><span><i class="t"></i>À trancher (vote)</span></div>`;
     const montrer = choisi && choisi.getMonth() === premier.getMonth() ? duJour(choisi) : evts.filter((e) => { const d = new Date(e.debut); return d.getMonth() === premier.getMonth() && d.getFullYear() === premier.getFullYear(); });
     corps += `<h3 class="titre-groupe">${choisi && choisi.getMonth() === premier.getMonth() ? esc(jourLong(choisi)) : 'Ce mois-ci'}</h3>${montrer.map(carteAvecSujet).join('') || '<p class="petit">Rien ce jour-là.</p>'}`;
   }
