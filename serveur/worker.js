@@ -119,7 +119,7 @@ async function vapid(endpoint, k) {
 async function pousser(env, sub, msg) {
   const k = await cles(env);
   return fetch(sub.endpoint, { method: "POST", body: await chiffrer(sub, JSON.stringify(msg)),
-    headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: await vapid(sub.endpoint, k) } });
+    headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: msg.silent ? "low" : "normal", Authorization: await vapid(sub.endpoint, k) } });
 }
 // Prévient les membres validés (sauf l'auteur), ou seulement les délégués
 async function notifier(env, auteurId, msg, seulementDelegues = false) {
@@ -205,14 +205,14 @@ async function router(req, env, ctx) {
   if (M === "POST" && p === "/messages") {
     const texte = txt(corps.texte, 4000).trim(); if (!texte) throw new Erreur("Message vide.");
     await env.DB.prepare("INSERT INTO messages(id,sujet_id,auteur_id,auteur_nom,texte,cree) VALUES(?,?,?,?,?,?)").bind(id(), txt(corps.sujet_id, 40), moi.id, moi.prenom, texte, maintenant()).run();
-    ctx.waitUntil((async () => notifier(env, moi.id, { title: `${moi.prenom} · ${await sujetTitre(env, corps.sujet_id)}`, body: texte.slice(0, 180), tag: "s-" + corps.sujet_id, url: "./#sujet-" + corps.sujet_id }))());
+    ctx.waitUntil((async () => notifier(env, moi.id, { title: await sujetTitre(env, corps.sujet_id), body: `${moi.prenom} : ${texte.slice(0, 170)}`, tag: "s-" + corps.sujet_id, url: "./#sujet-" + corps.sujet_id }))());
     return json({ ok: true });
   }
   if (M === "POST" && p === "/sujets") {
     const n = (await env.DB.prepare("SELECT COUNT(*) n FROM sujets").first()).n;
     const sid = id();
     await env.DB.prepare("INSERT INTO sujets(id,titre,illu,couleur,a_retenir,ordre,cree) VALUES(?,?,?,?,?,?,?)").bind(sid, txt(corps.titre, 60), txt(corps.illu, 20), txt(corps.couleur, 20), "", n + 1, maintenant()).run();
-    ctx.waitUntil(notifier(env, moi.id, { title: "Nouveau sujet", body: `${moi.prenom} a ouvert « ${txt(corps.titre, 60)} »`, tag: "s-" + sid, url: "./#sujet-" + sid }));
+    ctx.waitUntil(notifier(env, moi.id, { title: `Nouveau sujet · ${txt(corps.titre, 60)}`, body: `Ouvert par ${moi.prenom}`, tag: "s-" + sid, url: "./#sujet-" + sid }));
     return json({ id: sid });
   }
   let r;
@@ -227,7 +227,7 @@ async function router(req, env, ctx) {
     if (options.length < 2) throw new Erreur("Il faut au moins deux choix.");
     await env.DB.prepare("INSERT INTO votes(id,sujet_id,question,options,multiple,cloture,auteur_nom,cree) VALUES(?,?,?,?,?,?,?,?)")
       .bind(id(), txt(corps.sujet_id, 40), txt(corps.question, 160), JSON.stringify(options), corps.multiple ? 1 : 0, txt(corps.cloture, 40), moi.prenom, maintenant()).run();
-    ctx.waitUntil(notifier(env, moi.id, { title: `Nouveau vote · ${await sujetTitre(env, corps.sujet_id)}`, body: txt(corps.question, 160), tag: "v-" + corps.sujet_id, url: "./#sujet-" + corps.sujet_id }));
+    ctx.waitUntil(notifier(env, moi.id, { title: `Vote · ${await sujetTitre(env, corps.sujet_id)}`, body: `${txt(corps.question, 140)} (lancé par ${moi.prenom})`, tag: "votes", url: "./#votes", silent: true }));
     return json({ ok: true });
   }
   if (M === "POST" && (r = p.match(/^\/votes\/([\w-]+)\/voter$/))) {
@@ -245,7 +245,7 @@ async function router(req, env, ctx) {
     const max = (await env.DB.prepare("SELECT MAX(version) v FROM documents WHERE famille=?").bind(fam).first())?.v || 0;
     const { docId, st } = stmtsDocument(env, { ...corps, version: max + 1 }, moi.prenom);
     await lots(env, st);
-    if (corps.type !== "a_rapatrier") ctx.waitUntil((async () => notifier(env, moi.id, { title: `Document · ${await sujetTitre(env, corps.sujet_id)}`, body: `${moi.prenom} a ajouté « ${txt(corps.titre, 100)} »`, tag: "d-" + corps.sujet_id, url: "./#sujet-" + corps.sujet_id }))());
+    if (corps.type !== "a_rapatrier") ctx.waitUntil((async () => notifier(env, moi.id, { title: `Nouveau document · ${await sujetTitre(env, corps.sujet_id)}`, body: `${moi.prenom} a ajouté « ${txt(corps.titre, 100)} »`, tag: "d-" + corps.sujet_id, url: "./#sujet-" + corps.sujet_id }))());
     return json({ id: docId });
   }
   if (M === "GET" && (r = p.match(/^\/documents\/([\w-]+)\/contenu$/))) {
@@ -261,7 +261,7 @@ async function router(req, env, ctx) {
     await env.DB.prepare("INSERT INTO evenements(id,sujet_id,titre,debut,lieu,statut,source,cree) VALUES(?,?,?,?,?,?,?,?)")
       .bind(id(), txt(corps.sujet_id, 40), txt(corps.titre, 100), txt(corps.debut, 40), txt(corps.lieu, 100), corps.statut === "provisoire" ? "provisoire" : "confirme", txt(corps.source, 120), maintenant()).run();
     const quand = new Date(corps.debut).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-    ctx.waitUntil(notifier(env, moi.id, { title: "Nouvelle date", body: `${txt(corps.titre, 100)} · ${quand}`, tag: "agenda", url: "./#agenda" }));
+    ctx.waitUntil((async () => notifier(env, moi.id, { title: `Nouvelle date · ${await sujetTitre(env, corps.sujet_id)}`, body: `${txt(corps.titre, 100)}, ${quand}`, tag: "agenda", url: "./#agenda" }))());
     return json({ ok: true });
   }
   if (M === "PATCH" && (r = p.match(/^\/evenements\/([\w-]+)$/))) {

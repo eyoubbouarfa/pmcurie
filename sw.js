@@ -1,5 +1,5 @@
 // Garde l'appli disponible hors connexion (l'interface ; les données viennent du réseau).
-const CACHE = 'pmcurie-v14';
+const CACHE = 'pmcurie-v15';
 const FICHIERS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'util.js', 'whatsapp.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/ecole.jpg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
@@ -21,7 +21,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(Promise.all([
-    self.registration.showNotification(d.title || 'P. et M. Curie', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
+    self.registration.showNotification(d.title || 'P. et M. Curie', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag && !d.silent, silent: !!d.silent,
       icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { url: d.url || './' } }),
     self.clients.matchAll({ type: 'window' }).then((L) => L.forEach((c) => c.postMessage('rafraichir'))),
   ]));
