@@ -594,7 +594,7 @@ async function pageAgenda() {
       const l = duJour(d); const hors = d.getMonth() !== premier.getMonth();
       const cls = [hors ? 'hors' : '', d.toDateString() === auj ? 'auj' : '', choisi && d.toDateString() === choisi.toDateString() ? 'choisi' : '', l.length ? 'evt' : ''].join(' ');
       return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
-    }).join('')}</div></div><div class="legende"><span><i style="background:#D9A3A3"></i>Confirmée</span><span><i style="background:#E6C978"></i>Provisoire</span></div>`;
+    }).join('')}</div></div><div class="legende"><span><i style="background:#D9B8D1"></i>Confirmée</span><span><i style="background:#D4AE62"></i>Provisoire</span></div>`;
     const montrer = choisi && choisi.getMonth() === premier.getMonth() ? duJour(choisi) : evts.filter((e) => { const d = new Date(e.debut); return d.getMonth() === premier.getMonth() && d.getFullYear() === premier.getFullYear(); });
     corps += `<h3 class="titre-groupe">${choisi && choisi.getMonth() === premier.getMonth() ? esc(jourLong(choisi)) : 'Ce mois-ci'}</h3>${montrer.map(carteAvecSujet).join('') || '<p class="petit">Rien ce jour-là.</p>'}`;
   }
@@ -972,15 +972,15 @@ function fermerModal() { const ouverte = document.querySelector('.modale'); docu
 
 function illuEcole() {
   return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="320" cy="52" r="26" fill="#E6C978"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#D5E3EC"/>
-    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2E3348" stroke-width="2.5"/>
-    <path d="M108 82 L195 38 L282 82Z" fill="#C98585" stroke="#2E3348" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="195" cy="64" r="9" fill="#F8F5EE" stroke="#2E3348" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2E3348" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <rect x="138" y="96" width="24" height="22" rx="3" fill="#DCE8F0" stroke="#2E3348" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#DCE8F0" stroke="#2E3348" stroke-width="2"/>
-    <rect x="181" y="118" width="28" height="44" rx="3" fill="#5B6587" stroke="#2E3348" stroke-width="2"/>
-    <rect x="166" y="97" width="58" height="18" rx="3" fill="#E6C978" stroke="#2E3348" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2E3348">ÉCOLE</text>
-    <circle cx="70" cy="132" r="22" fill="#A9C6D8" stroke="#2E3348" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2E3348"/>
-    <circle cx="318" cy="138" r="16" fill="#A9C6D8" stroke="#2E3348" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#2E3348"/></svg>`;
+    <circle cx="320" cy="52" r="26" fill="#D4AE62"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#DCEBEC"/>
+    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2E1A2E" stroke-width="2.5"/>
+    <path d="M108 82 L195 38 L282 82Z" fill="#8A4A7E" stroke="#2E1A2E" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="195" cy="64" r="9" fill="#F6F0E8" stroke="#2E1A2E" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2E1A2E" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="138" y="96" width="24" height="22" rx="3" fill="#DCEBEC" stroke="#2E1A2E" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#DCEBEC" stroke="#2E1A2E" stroke-width="2"/>
+    <rect x="181" y="118" width="28" height="44" rx="3" fill="#0F5F6E" stroke="#2E1A2E" stroke-width="2"/>
+    <rect x="166" y="97" width="58" height="18" rx="3" fill="#D4AE62" stroke="#2E1A2E" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2E1A2E">ÉCOLE</text>
+    <circle cx="70" cy="132" r="22" fill="#8FC1C6" stroke="#2E1A2E" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2E1A2E"/>
+    <circle cx="318" cy="138" r="16" fill="#8FC1C6" stroke="#2E1A2E" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#2E1A2E"/></svg>`;
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
