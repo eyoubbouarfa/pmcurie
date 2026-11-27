@@ -195,7 +195,7 @@ async function pageAccueil() {
       ${prochains.length ? prochains.map((e) => `<a class="carte prochain" href="#agenda"><span class="date-bloc"><b>${new Date(e.debut).getDate()}</b><small>${new Date(e.debut).toLocaleDateString('fr-FR', { month: 'short' })}</small></span>
         <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
       <a class="btn" href="#sujets">Ouvrir les discussions</a>
-      ${me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Délégué · reprendre WhatsApp</b>
+      ${me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Reprendre WhatsApp</b>
         <small class="bloc">Seuls les nouveaux messages sont ajoutés, jamais en double. ${/iphone|ipad/i.test(navigator.userAgent) ? 'Dans WhatsApp : nom du groupe, Exporter la discussion, Sans médias, Enregistrer dans Fichiers. Puis touche le bouton.' : 'Plus rapide : dans WhatsApp, ⋮, Plus, Exporter la discussion, Sans médias, puis choisis P&amp;M Curie.'}</small>
         ${boutonImportWA('f-wa-accueil')}</div>` : ''}
     </div></div>${nav('accueil')}`;
@@ -661,7 +661,7 @@ async function pageGroupe() {
     <header class="entete"><h1>Groupe</h1></header>
     <div class="pad pile">
       <div class="carte moi"><span class="avatar grand" style="background:${couleurNom(me.prenom)}">${esc(me.prenom[0].toUpperCase())}</span>
-        <div class="flex1"><b>${esc(me.prenom)}</b>${admin ? '<small class="inline">Délégué</small>' : ''}${listeEnfants(me).map((e) => `<small>${esc(resumeEnfant(e))}</small>`).join('')}</div>
+        <div class="flex1"><b>${esc(me.prenom)}</b>${listeEnfants(me).map((e) => `<small>${esc(resumeEnfant(e))}</small>`).join('')}</div>
         <button class="lien-btn" data-act="mes-enfants">Modifier</button></div>
       ${notifOn !== null ? `<div class="carte pile"><div class="rangee"><span class="flex1"><b>Notifications</b><small class="bloc">${notifOn ? 'Activées : tu es prévenu à chaque message, vote, document ou date.' : 'Coupées : tu dois ouvrir l\'appli pour voir les nouveautés.'}</small></span>
         <button class="btn ${notifOn ? 'secondaire' : ''} petit-btn" id="b-notif" data-on="${notifOn ? 1 : 0}">${notifOn ? 'Couper' : 'Activer'}</button></div><p class="erreur" id="notif-etat"></p></div>` : ''}
@@ -676,9 +676,9 @@ async function pageGroupe() {
       <div class="ligne-titre"><h3 class="titre-groupe">Membres (${valides.length})</h3>
         <div class="puces">${[['parent', 'Par parent'], ['classe', 'Par classe']].map(([k, l]) => `<button class="puce ${etat.vueMembres === k ? 'actif' : ''}" data-vue="${k}">${l}</button>`).join('')}</div></div>
       ${etat.vueMembres === 'classe' ? parClasse(valides) : `<div class="membres">${valides.map((m) => `<div class="membre"><span class="avatar" style="background:${couleurNom(m.prenom)}">${esc(m.prenom[0].toUpperCase())}</span>
-        <span class="flex1">${esc(m.prenom)}${m.role === 'admin' ? ' <small>(délégué)</small>' : ''}${listeEnfants(m).map((e) => `<small class="bloc">${esc(resumeEnfant(e))}</small>`).join('')}</span>
+        <span class="flex1">${esc(m.prenom)}${listeEnfants(m).map((e) => `<small class="bloc">${esc(resumeEnfant(e))}</small>`).join('')}</span>
         ${admin && m.user_id !== me.user_id ? `<button class="lien-btn rouge" data-act="retirer" data-id="${m.user_id}">Retirer</button>` : ''}</div>`).join('')}</div>`}
-      ${admin ? `<h3 class="titre-groupe">Réglages délégués</h3>
+      ${admin ? `<h3 class="titre-groupe">Réglages</h3>
         <form id="f-codes" class="carte pile">
           <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
           <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
@@ -702,7 +702,7 @@ async function pageGroupe() {
           <ol>
             <li>Un parent qui entre le bon code arrive directement dans le groupe.</li>
             <li>Si quelqu'un ne devrait pas être là, touche « Retirer » à côté de son nom. Change aussi le code parents ci-dessus si besoin.</li>
-            <li>Le code délégué ne se donne qu'aux délégués.</li>
+            <li>Tous les parents du groupe sont délégués : chacun peut importer WhatsApp, retirer quelqu'un ou changer le code.</li>
           </ol>
         </details>` : ''}` : ''}
       <div class="note">${ico('cadenas', 20)}<span>Accès par code d'invitation. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>

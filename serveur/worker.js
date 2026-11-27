@@ -44,7 +44,7 @@ function init(env) {
     try { await env.DB.prepare("ALTER TABLE messages ADD COLUMN cle TEXT").run(); } catch (e) {}
     try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN votants_importes TEXT").run(); } catch (e) {}
     try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN relance TEXT").run(); } catch (e) {}
-    try { await env.DB.prepare("UPDATE membres SET statut='valide' WHERE statut='attente'").run(); } catch (e) {}
+    try { await env.DB.prepare("UPDATE membres SET statut='valide', role='admin'").run(); } catch (e) {}
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS msg_cle ON messages(cle)").run();
     try { await dedoublonner(env); } catch (e) {}
     if (env.CODE_PARENTS && env.CODE_DELEGUES) await env.DB.prepare("INSERT OR IGNORE INTO conf(k,v) VALUES('code_parents',?),('code_delegues',?)").bind(env.CODE_PARENTS, env.CODE_DELEGUES).run();
@@ -189,10 +189,10 @@ async function router(req, env, ctx) {
     if (!prenom) throw new Erreur("Prénom manquant.");
     const admin = code === (await conf(env, "code_delegues")), parent = code === (await conf(env, "code_parents"));
     if (!admin && !parent) throw new Erreur("Code d'invitation inconnu.");
-    const m = { id: id(), jeton: jeton(), statut: "valide", role: admin ? "admin" : "membre" };
+    const m = { id: id(), jeton: jeton(), statut: "valide", role: "admin" };
     await env.DB.prepare("INSERT INTO membres(id,jeton,prenom,enfants,statut,role,cree) VALUES(?,?,?,?,?,?,?)")
       .bind(m.id, m.jeton, prenom, enfantsPropres(corps.enfants), m.statut, m.role, maintenant()).run();
-    if (!admin) ctx.waitUntil(notifier(env, m.id, { title: "Nouveau parent dans le groupe", body: `${prenom} a rejoint l'appli.`, tag: "acces", url: "./#groupe", silent: true }, true));
+    ctx.waitUntil(notifier(env, m.id, { title: "Nouveau parent dans le groupe", body: `${prenom} a rejoint l'appli.`, tag: "acces", url: "./#groupe", silent: true }, true));
     return json({ jeton: m.jeton, moi: public_(await env.DB.prepare("SELECT * FROM membres WHERE id=?").bind(m.id).first()) });
   }
 
