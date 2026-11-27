@@ -173,3 +173,5 @@ input.code{font-weight:800;letter-spacing:2px;text-transform:uppercase;border:2p
 .enfant{border:1.5px solid var(--bord)}
 .enfant b{font-size:14px}
 select{appearance:auto}
+.aide ol{margin:8px 0 12px;padding-left:20px;line-height:1.5;font-size:14px}
+.aide b{display:block;margin-top:6px}

@@ -30,7 +30,7 @@ class LocalStore {
       comptes_importes: v.comptes, resultat: v.resultat || null, cloture: v.cloture, auteur_nom: v.auteur, cree: v.cree }));
     SEED.evenements.forEach((e) => d.evenements.push({ id: uid(), sujet_id: e.sujet, titre: e.titre, debut: e.debut, lieu: e.lieu, statut: e.statut, source: e.source }));
     SEED.documents.forEach((x) => d.documents.push({ id: uid(), sujet_id: x.sujet, famille: x.famille, titre: x.titre, version: x.version, type: x.type,
-      nom_fichier: x.nom_fichier || null, url: x.url || null, texte: x.texte || '', auteur_nom: x.auteur || '', cree: '2026-10-16T10:43' }));
+      nom_fichier: x.nom_fichier || null, mime: x.mime || null, url: x.url || null, texte: x.texte || '', auteur_nom: x.auteur || '', cree: '2026-10-16T10:43' }));
     // Membres fictifs pour la démo (enfants et enseignants inventés)
     const ex = (prenom, niveau, enseignant) => ({ prenom, niveau, enseignant, ecole: ['TPS', 'PS', 'MS', 'GS'].includes(niveau) ? 'Maternelle' : 'Élémentaire' });
     [['Emmanuelle', [ex('Jade', 'CE2', 'Mme A'), ex('Noé', 'MS', 'Mme B')]], ['Romain', [ex('Sofia', 'CE1', 'Mme C')]], ['Fanny', [ex('Rose', 'CP', 'Mme D'), ex('Tom', 'CM1', 'M. E')]],
@@ -65,6 +65,7 @@ class LocalStore {
   async sujets() { return [...this.d.sujets].sort((a, b) => a.ordre - b.ordre); }
   async creerSujet(s) { const n = { id: uid(), ordre: this.d.sujets.length + 1, a_retenir: '', cree: nowIso(), ...s }; this.d.sujets.push(n); this._save(); return n; }
   async majSujet(id, p) { Object.assign(this.d.sujets.find((s) => s.id === id), p); this._save(); }
+  async supprimerSujet(id) { for (const k of ['messages', 'votes', 'documents', 'evenements']) this.d[k] = this.d[k].filter((x) => x.sujet_id !== id); this.d.sujets = this.d.sujets.filter((s) => s.id !== id); this._save(); }
 
   async messages(sujet_id) { return this.d.messages.filter((m) => !sujet_id || m.sujet_id === sujet_id).sort((a, b) => a.cree.localeCompare(b.cree)); }
   async envoyer(sujet_id, texte) { const me = this.d.me; this.d.messages.push({ id: uid(), sujet_id, texte, auteur_nom: me.prenom, auteur_id: me.user_id, cree: nowIso() }); this._save(); }
@@ -141,6 +142,7 @@ class ApiStore {
   async sujets() { return this.c?.sujets || []; }
   async creerSujet(s) { const r = await this.api('POST', '/sujets', s); await this.rafraichir(false); return { id: r.id }; }
   async majSujet(id, p) { return this._apres(this.api('PATCH', '/sujets/' + id, p)); }
+  async supprimerSujet(id) { return this._apres(this.api('DELETE', '/sujets/' + id)); }
 
   async messages(sujet_id) { return (this.c?.messages || []).filter((m) => !sujet_id || m.sujet_id === sujet_id); }
   async envoyer(sujet_id, texte) { return this._apres(this.api('POST', '/messages', { sujet_id, texte })); }

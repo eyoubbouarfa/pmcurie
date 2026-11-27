@@ -209,7 +209,13 @@ function modalSujet(sujet) {
       <fieldset><legend>Couleur</legend><div class="choix-couleur">${Object.entries(COULEURS).map(([k, c]) =>
         `<label><input type="radio" name="couleur" value="${k}" ${k === s.couleur ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></fieldset>
       <button class="btn">${sujet ? 'Enregistrer' : 'Créer'}</button>
+      ${sujet && me.role === 'admin' ? '<button type="button" class="btn secondaire" id="b-suppr-sujet">Supprimer ce sujet</button>' : ''}
     </form>`);
+  const bs = document.getElementById('b-suppr-sujet');
+  if (bs) bs.onclick = async () => {
+    if (!(await confirmer(`Supprimer « ${sujet.titre} » avec ses messages, votes, documents et dates ?`))) return;
+    await store.supprimerSujet(sujet.id); location.hash = '#sujets'; rendre();
+  };
   document.getElementById('f-sujet').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
@@ -554,7 +560,21 @@ async function pageGroupe() {
           <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
           <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
           <button class="btn secondaire">Enregistrer les codes</button></form>
-        ${store.mode === 'enligne' ? `<button class="btn secondaire" data-act="charger-historique">Charger l'historique WhatsApp</button><p class="petit" id="imp"></p>` : ''}` : ''}
+        ${store.mode === 'enligne' ? `<button class="btn secondaire" data-act="charger-historique">Charger l'historique WhatsApp</button><p class="petit" id="imp"></p>
+        <details class="carte aide"><summary><b>Comment ?</b></summary>
+          <ol>
+            <li>Un seul délégué le fait, une seule fois : l'historique apparaît ensuite chez tout le monde.</li>
+            <li>Touche « Charger l'historique WhatsApp » et attends environ 30 secondes, sans fermer l'appli.</li>
+            <li>Les sujets, messages, votes et dates arrivent d'abord, puis les documents un par un.</li>
+            <li>Si le message « L'historique a déjà été chargé » s'affiche, c'est déjà fait : rien d'autre à faire.</li>
+          </ol>
+          <b>Valider les parents</b>
+          <ol>
+            <li>Chaque demande arrive en haut de cet onglet, dans « Demandes à valider », avec les enfants, leur niveau et leur enseignant.</li>
+            <li>Vérifie que c'est bien un parent de l'école, puis touche « Valider » ou « Refuser ».</li>
+            <li>Le code parents se partage librement ; le code délégué ne se donne qu'aux délégués.</li>
+          </ol>
+        </details>` : ''}` : ''}
       <div class="note">${ico('cadenas', 20)}<span>Accès sur invitation, validé par un délégué. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
       ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
     </div></div>${nav('groupe')}`;
@@ -692,14 +712,12 @@ async function chargerHistorique(progres) {
     try { h = await dechiffrer(enveloppe, saisi.trim().toUpperCase()); } catch (e2) { throw new Error('Code incorrect.'); }
   }
   progres('Sujets, messages, votes et dates…');
-  await store.importerHistorique({ ...h, documents: [] });
-  const sujets = await store.sujets();
-  const idDe = Object.fromEntries(h.sujets.map((s) => [s.id, sujets.find((x) => x.titre === s.titre)?.id]));
+  const { ids: idDe } = await store.api('POST', '/import', { ...h, documents: [] });
   let n = 0;
   for (const d of h.documents) {
     n++; progres(`Documents ${n}/${h.documents.length}…`);
-    await store.api('POST', '/documents', { sujet_id: idDe[d.sujet], famille: d.famille, titre: d.titre, type: d.type, nom_fichier: d.nom_fichier || null,
-      mime: d.mime || null, contenu: d.contenu || null, url: d.url || null, texte: d.texte || '' });
+    await store.api('POST', '/import/document', { sujet_id: idDe[d.sujet], famille: d.famille, titre: d.titre, type: d.type, nom_fichier: d.nom_fichier || null,
+      mime: d.mime || null, contenu: d.contenu || null, url: d.url || null, texte: d.texte || '', auteur: d.auteur || '' });
   }
   await store.rafraichir();
 }
