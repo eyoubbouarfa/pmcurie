@@ -43,6 +43,7 @@ function init(env) {
     // Migration : clé unique par message, pour importer plusieurs fois sans doublon
     try { await env.DB.prepare("ALTER TABLE messages ADD COLUMN cle TEXT").run(); } catch (e) {}
     try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN votants_importes TEXT").run(); } catch (e) {}
+    try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN relance TEXT").run(); } catch (e) {}
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS msg_cle ON messages(cle)").run();
     try { await dedoublonner(env); } catch (e) {}
     if (env.CODE_PARENTS && env.CODE_DELEGUES) await env.DB.prepare("INSERT OR IGNORE INTO conf(k,v) VALUES('code_parents',?),('code_delegues',?)").bind(env.CODE_PARENTS, env.CODE_DELEGUES).run();
@@ -130,6 +131,21 @@ async function notifier(env, auteurId, msg, seulementDelegues = false) {
       if (r.status === 404 || r.status === 410) await env.DB.prepare("UPDATE membres SET abonnement=NULL WHERE id=?").bind(m.id).run();
     } catch (e) {}
   }));
+}
+// Relance discrète : une seule fois, 24 h après le lancement ou 12 h avant la clôture, aux parents qui n'ont pas répondu
+async function relancerVotes(env) {
+  const now = Date.now();
+  const { results } = await env.DB.prepare("SELECT * FROM votes WHERE relance IS NULL AND comptes_importes IS NULL").all();
+  for (const v of results) {
+    const ouvert = !v.cloture || Date.parse(v.cloture) > now;
+    const age = now - Date.parse(v.cree), reste = v.cloture ? Date.parse(v.cloture) - now : Infinity;
+    if (!ouvert || age > 7 * 864e5) { await env.DB.prepare("UPDATE votes SET relance=? WHERE id=?").bind(maintenant(), v.id).run(); continue; }
+    if (age < 864e5 && reste > 432e5) continue;
+    await env.DB.prepare("UPDATE votes SET relance=? WHERE id=?").bind(maintenant(), v.id).run();
+    const { results: ms } = await env.DB.prepare("SELECT id, abonnement FROM membres WHERE statut='valide' AND abonnement IS NOT NULL AND id NOT IN (SELECT membre_id FROM reponses WHERE vote_id=?)").bind(v.id).all();
+    const msg = { title: `Ton vote est attendu · ${await sujetTitre(env, v.sujet_id)}`, body: txt(v.question, 150), tag: "votes", url: "./#votes", silent: true };
+    await Promise.all(ms.map(async (m) => { try { const r = await pousser(env, JSON.parse(m.abonnement), msg); if (r.status === 404 || r.status === 410) await env.DB.prepare("UPDATE membres SET abonnement=NULL WHERE id=?").bind(m.id).run(); } catch (e) {} }));
+  }
 }
 const abonnementValide = (s) => s && typeof s.endpoint === "string" && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && s.keys && typeof s.keys.p256dh === "string" && typeof s.keys.auth === "string";
 
@@ -227,7 +243,7 @@ async function router(req, env, ctx) {
     if (options.length < 2) throw new Erreur("Il faut au moins deux choix.");
     await env.DB.prepare("INSERT INTO votes(id,sujet_id,question,options,multiple,cloture,auteur_nom,cree) VALUES(?,?,?,?,?,?,?,?)")
       .bind(id(), txt(corps.sujet_id, 40), txt(corps.question, 160), JSON.stringify(options), corps.multiple ? 1 : 0, txt(corps.cloture, 40), moi.prenom, maintenant()).run();
-    ctx.waitUntil(notifier(env, moi.id, { title: `Vote · ${await sujetTitre(env, corps.sujet_id)}`, body: `${txt(corps.question, 140)} (lancé par ${moi.prenom})`, tag: "votes", url: "./#votes", silent: true }));
+    ctx.waitUntil(notifier(env, moi.id, { title: `Vote demandé · ${await sujetTitre(env, corps.sujet_id)}`, body: `${txt(corps.question, 140)} (lancé par ${moi.prenom}). Réponds dans l'onglet Votes.`, tag: "votes", url: "./#votes" }));
     return json({ ok: true });
   }
   if (M === "POST" && (r = p.match(/^\/votes\/([\w-]+)\/voter$/))) {
@@ -386,5 +402,5 @@ export default {
     try { await init(env); return await router(req, env, ctx); }
     catch (e) { return json({ error: e instanceof Erreur ? e.message : "Erreur du serveur : " + (e && e.message || e) }, e.s || 500); }
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(init(env).then(() => effacer(env))); },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(init(env).then(() => effacer(env)).then(() => relancerVotes(env)).catch(() => {})); },
 };
