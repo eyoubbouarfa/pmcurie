@@ -297,3 +297,5 @@ body[data-page=votes] .carte-vote,body[data-page=votes] .vote{border-color:#5B3F
 .aide li b{display:inline}
 .aide summary{display:list-item;cursor:pointer}
 .aide summary b{display:inline}
+
+.btn.danger,.btn.danger:not(.secondaire){background:#C62828;box-shadow:none}

@@ -929,7 +929,11 @@ function brancherActions(sujetId, sujet, votes, docs) {
     if (a === 'mes-enfants') modalMesEnfants();
     if (a === 'valider') await store.changerStatut(id, 'valide');
     if (a === 'refuser') await store.changerStatut(id, 'refuse');
-    if (a === 'retirer' && await confirmer('Retirer ce parent du groupe ?')) await store.changerStatut(id, 'refuse');
+    if (a === 'retirer') {
+      const m = (await store.membres()).find((x) => x.user_id === id);
+      const nom = m ? m.prenom : 'ce parent';
+      if (await confirmer(`Retirer ${nom} du groupe ?`, { detail: `${nom} n'aura plus accès à l'appli.`, oui: `Oui, retirer ${nom}`, danger: true })) { await store.changerStatut(id, 'refuse'); toast(`${nom} a été retiré du groupe.`); }
+    }
     if (a === 'partager') {
       const url = location.origin + location.pathname;
       if (navigator.share) navigator.share({ title: CONFIG.nomEcole, text: 'Le groupe des parents d\'élèves', url }).catch(() => {});
@@ -1110,11 +1114,14 @@ function ouvrirModal(html) {
   document.body.appendChild(m);
   const f = m.querySelector('input:not([type=hidden]):not([type=radio]),textarea'); if (f) setTimeout(() => f.focus(), 50);
 }
-function confirmer(question) {
+function confirmer(question, o = {}) {
   return new Promise((res) => {
-    ouvrirModal(`<h2>${esc(question)}</h2><div class="rangee"><button class="btn" id="c-oui">Oui</button><button class="btn secondaire" id="c-non">Annuler</button></div>`);
-    document.getElementById('c-oui').onclick = () => { fermerModal(); res(true); };
-    document.getElementById('c-non').onclick = () => { fermerModal(); res(false); };
+    ouvrirModal(`<h2>${esc(question)}</h2>${o.detail ? `<p>${esc(o.detail)}</p>` : ''}<div class="pile"><button class="btn secondaire" id="c-non">Annuler</button><button class="btn ${o.danger ? 'danger' : ''}" id="c-oui">${esc(o.oui || 'Oui')}</button></div>`);
+    let fini = false;
+    const fin = (v) => { if (fini) return; fini = true; fermerModal(); res(v); };
+    document.getElementById('c-oui').onclick = () => fin(true);
+    document.getElementById('c-non').onclick = () => fin(false);
+    const croix = document.querySelector('.modale [data-fermer], .modale .fermer'); if (croix) croix.addEventListener('click', () => fin(false));
   });
 }
 function toast(t) {
