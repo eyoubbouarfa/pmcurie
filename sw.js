@@ -1,5 +1,5 @@
 // Garde l'appli disponible hors connexion (l'interface ; les données viennent du réseau).
-const CACHE = 'pmcurie-v24';
+const CACHE = 'pmcurie-v25';
 const FICHIERS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'util.js', 'whatsapp.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/ecole.jpg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Réseau d'abord (mises à jour immédiates), cache si hors ligne
-  e.respondWith(fetch(e.request).then((r) => {
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => {
     const copie = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copie)); return r;
   }).catch(() => caches.match(e.request)));
 });

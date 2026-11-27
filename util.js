@@ -1,6 +1,6 @@
 // Illustrations, couleurs, dates.
 
-export const COULEURS = { peche: '#EDE0EA', menthe: '#DCEBEC', lavande: '#E8E1EC', beurre: '#F3E6CC' };
+export const COULEURS = { peche: '#F3EAF1', menthe: '#E5F1F1', lavande: '#EEE9F2', beurre: '#F7EEDC' };
 
 const S = 'stroke="#2E1A2E" stroke-width="2" stroke-linejoin="round"';
 const ILLUS = {
@@ -9,13 +9,13 @@ const ILLUS = {
   horloge: `<circle cx="34" cy="34" r="24" fill="#fff" ${S}/><path d="M34 20v14l10 6" stroke="#2E1A2E" stroke-width="2.5" stroke-linecap="round" fill="none"/><rect x="54" y="8" width="20" height="16" rx="3" fill="#0F5F6E" ${S}/><path d="M58 16h12" stroke="#fff" stroke-width="2"/>`,
   portail: `<rect x="10" y="16" width="60" height="42" rx="4" fill="#fff" ${S}/><path d="M22 16v42M34 16v42M46 16v42M58 16v42" ${S}/><circle cx="62" cy="14" r="11" fill="#D4AE62" ${S}/><path d="M62 9v5l3 2" stroke="#2E1A2E" stroke-width="2" stroke-linecap="round" fill="none"/>`,
   billes: `<circle cx="22" cy="40" r="12" fill="#0F5F6E" ${S}/><circle cx="44" cy="44" r="10" fill="#8A4A7E" ${S}/><circle cx="58" cy="26" r="9" fill="#D4AE62" ${S}/><circle cx="34" cy="20" r="7" fill="#C3A9C0" ${S}/><path d="M18 36a5 5 0 0 1 6-3" stroke="#fff" stroke-width="2" fill="none"/>`,
-  cour: `<rect x="6" y="10" width="68" height="48" rx="6" fill="#DCEBEC" ${S}/><path d="M14 46 Q30 30 46 42 T70 30" stroke="#BFA381" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="24" cy="24" r="8" fill="#8FC1C6" ${S}/><circle cx="56" cy="22" r="6" fill="#8FC1C6" ${S}/>`,
+  cour: `<rect x="6" y="10" width="68" height="48" rx="6" fill="#E5F1F1" ${S}/><path d="M14 46 Q30 30 46 42 T70 30" stroke="#BFA381" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="24" cy="24" r="8" fill="#8FC1C6" ${S}/><circle cx="56" cy="22" r="6" fill="#8FC1C6" ${S}/>`,
   soleil: `<circle cx="40" cy="30" r="14" fill="#D4AE62" ${S}/><path d="M40 6v6M40 48v6M16 30h6M58 30h6M23 13l4 4M53 43l4 4M57 13l-4 4M27 43l-4 4" stroke="#2E1A2E" stroke-width="2.5" stroke-linecap="round"/><rect x="18" y="52" width="10" height="8" rx="2" fill="#fff" ${S}/>`,
   bulle: `<path d="M44 30h26a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6h-4v6l-8-6H44a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z" fill="#D4AE62" ${S}/><path d="M8 10h40a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H24l-10 8v-8H8a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="#fff" ${S}/><text x="11" y="31" font-family="Fredoka, sans-serif" font-size="13" font-weight="600" fill="#2E1A2E">Hello</text><text x="50" y="49" font-family="Fredoka, sans-serif" font-size="11" font-weight="600" fill="#2E1A2E">Hi!</text>`,
   sapin: `<path d="M40 4 L58 28 H48 L62 48 H18 L32 28 H22Z" fill="#8FC1C6" ${S}/><rect x="36" y="48" width="8" height="10" fill="#BFA381" ${S}/><circle cx="34" cy="30" r="3" fill="#8A4A7E"/><circle cx="46" cy="40" r="3" fill="#D4AE62"/><circle cx="40" cy="20" r="2.5" fill="#D4AE62"/>`,
   cahier: `<rect x="14" y="8" width="44" height="52" rx="4" fill="#fff" ${S}/><path d="M22 8v52" ${S}/><path d="M28 22h22M28 30h22M28 38h14" stroke="#2E1A2E" stroke-width="2" stroke-linecap="round"/><path d="M60 14l8 4-14 30-8-4z" fill="#D4AE62" ${S}/>`,
   groupe: `<circle cx="24" cy="24" r="9" fill="#D4AE62" ${S}/><path d="M8 56a16 16 0 0 1 32 0z" fill="#8A4A7E" ${S}/><circle cx="54" cy="26" r="8" fill="#C3A9C0" ${S}/><path d="M40 56a14 14 0 0 1 28 0z" fill="#0F5F6E" ${S}/>`,
-  ecole: `<rect x="18" y="26" width="44" height="30" rx="3" fill="#fff" ${S}/><path d="M12 28 L40 10 L68 28Z" fill="#8A4A7E" ${S}/><rect x="35" y="40" width="10" height="16" fill="#0F5F6E" ${S}/><circle cx="40" cy="22" r="4" fill="#F6F0E8" ${S}/>`,
+  ecole: `<rect x="18" y="26" width="44" height="30" rx="3" fill="#fff" ${S}/><path d="M12 28 L40 10 L68 28Z" fill="#8A4A7E" ${S}/><rect x="35" y="40" width="10" height="16" fill="#0F5F6E" ${S}/><circle cx="40" cy="22" r="4" fill="#FBF7F6" ${S}/>`,
 };
 export const ILLU_CLES = Object.keys(ILLUS);
 export function illu(cle, w = 80, h = 64) {

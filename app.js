@@ -972,11 +972,11 @@ function fermerModal() { const ouverte = document.querySelector('.modale'); docu
 
 function illuEcole() {
   return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="320" cy="52" r="26" fill="#D4AE62"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#DCEBEC"/>
+    <circle cx="320" cy="52" r="26" fill="#D4AE62"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#E5F1F1"/>
     <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2E1A2E" stroke-width="2.5"/>
     <path d="M108 82 L195 38 L282 82Z" fill="#8A4A7E" stroke="#2E1A2E" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="195" cy="64" r="9" fill="#F6F0E8" stroke="#2E1A2E" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2E1A2E" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <rect x="138" y="96" width="24" height="22" rx="3" fill="#DCEBEC" stroke="#2E1A2E" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#DCEBEC" stroke="#2E1A2E" stroke-width="2"/>
+    <circle cx="195" cy="64" r="9" fill="#FBF7F6" stroke="#2E1A2E" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2E1A2E" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="138" y="96" width="24" height="22" rx="3" fill="#E5F1F1" stroke="#2E1A2E" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#E5F1F1" stroke="#2E1A2E" stroke-width="2"/>
     <rect x="181" y="118" width="28" height="44" rx="3" fill="#0F5F6E" stroke="#2E1A2E" stroke-width="2"/>
     <rect x="166" y="97" width="58" height="18" rx="3" fill="#D4AE62" stroke="#2E1A2E" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2E1A2E">ÉCOLE</text>
     <circle cx="70" cy="132" r="22" fill="#8FC1C6" stroke="#2E1A2E" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2E1A2E"/>
