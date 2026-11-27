@@ -863,18 +863,28 @@ async function pageGroupe() {
   brancherActions(null, null, [], []);
 }
 
+// Même maîtresse ou même maître = même classe (casse, accents, « Mme », « M. », « Madame »… ignorés)
+const cleEnseignant = (n) => (n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/\b(mme|mlle|mr|m|madame|monsieur|mademoiselle|maitresse|maitre|mrs)\b\.?/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 function parClasse(valides) {
   const ordre = [...NIVEAUX['Maternelle'], ...NIVEAUX['Élémentaire']];
   const classes = {};
   valides.forEach((m) => listeEnfants(m).forEach((e) => {
-    const k = `${e.niveau}|${e.enseignant}`;
-    (classes[k] = classes[k] || { niveau: e.niveau, ecole: e.ecole, enseignant: e.enseignant, parents: [] }).parents.push(`${m.prenom} (${e.prenom})`);
+    const k = cleEnseignant(e.enseignant) || `?${e.niveau}`;
+    const c = (classes[k] = classes[k] || { niveaux: new Set(), ecole: e.ecole, noms: {}, parents: [] });
+    c.niveaux.add(e.niveau); c.noms[e.enseignant] = (c.noms[e.enseignant] || 0) + 1;
+    c.parents.push(`${m.prenom} (${e.prenom}, ${e.niveau})`);
   }));
-  const l = Object.values(classes).sort((a, b) => ordre.indexOf(a.niveau) - ordre.indexOf(b.niveau) || a.enseignant.localeCompare(b.enseignant));
+  const l = Object.values(classes).map((c) => {
+    const niveaux = [...c.niveaux].sort((a, b) => ordre.indexOf(a) - ordre.indexOf(b));
+    const nom = Object.entries(c.noms).sort((a, b) => b[1] - a[1])[0][0] || 'Enseignant non précisé';
+    return { ...c, niveaux, nom, rang: ordre.indexOf(niveaux[0]) };
+  }).sort((a, b) => a.rang - b.rang || a.nom.localeCompare(b.nom));
   if (!l.length) return '<p class="petit">Aucun enfant renseigné.</p>';
   return ['Maternelle', 'Élémentaire'].map((ec) => {
     const c = l.filter((x) => x.ecole === ec); if (!c.length) return '';
-    return `<h3 class="titre-groupe">${ec}</h3>${c.map((x) => `<div class="carte"><b>${esc(x.niveau)} · ${esc(x.enseignant)}</b><small class="bloc">${x.parents.map(esc).join(', ')}</small></div>`).join('')}`;
+    return `<h3 class="titre-groupe">${ec}</h3>${c.map((x) => `<div class="carte classe"><div class="rangee"><b class="flex1">${esc(x.nom)}</b><span class="etiq">${esc(x.niveaux.join('-'))}</span><span class="etiq">${x.parents.length} enfant${x.parents.length > 1 ? 's' : ''}</span></div>
+      <small class="bloc">${x.parents.map(esc).join(', ')}</small></div>`).join('')}`;
   }).join('');
 }
 
