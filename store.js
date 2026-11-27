@@ -176,7 +176,7 @@ class ApiStore {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
     const reg = await navigator.serviceWorker.ready; return !!(await reg.pushManager.getSubscription()) && Notification.permission === 'granted';
   }
-  async activerNotifications() {
+  async activerNotifications(test = true) {
     if (!('PushManager' in window)) throw new Error(/iphone|ipad/i.test(navigator.userAgent) ? "Sur iPhone, installe d'abord l'appli sur l'écran d'accueil, puis ouvre-la depuis l'icône." : 'Ce navigateur ne gère pas les notifications.');
     if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications refusées. Autorise-les dans les réglages du téléphone.');
     const reg = await navigator.serviceWorker.ready;
@@ -186,7 +186,7 @@ class ApiStore {
       const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '=='.slice(0, (4 - key.length % 4) % 4)), (c) => c.charCodeAt(0));
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
     }
-    await this.api('POST', '/moi/abonnement', { abonnement: sub.toJSON() });
+    await this.api('POST', '/moi/abonnement', { abonnement: sub.toJSON(), test });
     localStorage.removeItem('notif-coupees'); localStorage.setItem('notif-envoyee', sub.endpoint);
   }
   // Si les notifications étaient autorisées mais que l'abonnement a été perdu (mise à jour, nettoyage), on le refait sans rien demander
@@ -196,7 +196,7 @@ class ApiStore {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       if (sub && localStorage.getItem('notif-envoyee') === sub.endpoint) return;
-      await this.activerNotifications();
+      await this.activerNotifications(false);
       const s2 = await reg.pushManager.getSubscription(); if (s2) localStorage.setItem('notif-envoyee', s2.endpoint);
     } catch (e) {}
   }

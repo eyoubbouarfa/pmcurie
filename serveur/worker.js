@@ -295,7 +295,7 @@ async function router(req, env, ctx) {
       if (!abonnementValide(corps.abonnement)) throw new Erreur("Abonnement invalide.");
       const a = corps.abonnement;
       await env.DB.prepare("UPDATE membres SET abonnement=? WHERE id=?").bind(JSON.stringify({ endpoint: a.endpoint, keys: { p256dh: a.keys.p256dh, auth: a.keys.auth } }), moi.id).run();
-      ctx.waitUntil(pousser(env, a, { title: "P. et M. Curie", body: "Les notifications fonctionnent.", tag: "test" }).catch(() => {}));
+      if (corps.test !== false) ctx.waitUntil(pousser(env, a, { title: "P. et M. Curie", body: "Les notifications fonctionnent.", tag: "test" }).catch(() => {}));
     }
     return json({ ok: true });
   }
