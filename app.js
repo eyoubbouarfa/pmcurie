@@ -56,6 +56,7 @@ async function rendre() {
   if (me.statut === 'refuse') return ecranRefus();
   const h = (location.hash || '#accueil').slice(1);
   if (h === 'accueil') return pageAccueil();
+  if (h === 'import-wa') return recevoirPartage();
   if (h.startsWith('sujet-')) return pageSujet(h.slice(6));
   etat.aVoter = (await store.votes()).filter((v) => new Date(v.cloture) > new Date() && !v.mes_choix.length).length;
   const pages = { sujets: pageSujets, votes: pageVotes, agenda: pageAgenda, docs: pageDocs, groupe: pageGroupe };
@@ -154,6 +155,20 @@ function ecranFin() { $app.innerHTML = `<div class="page centre">${illu('ecole',
 const vu = (id) => +(localStorage.getItem('vu-' + id) || 0);
 const marquerVu = (id) => localStorage.setItem('vu-' + id, Date.now());
 
+/* ------------------------------------------- partage depuis WhatsApp */
+async function recevoirPartage() {
+  history.replaceState(null, '', '#accueil');
+  let fichiers = [];
+  try {
+    const c = await caches.open('pmcurie-partage');
+    for (const req of await c.keys()) { const r = await c.match(req); const b = await r.blob(); fichiers.push(new File([b], decodeURIComponent(r.headers.get('x-nom') || 'discussion.txt'), { type: b.type })); await c.delete(req); }
+  } catch (e) {}
+  await pageAccueil();
+  if (!fichiers.length) return;
+  if (me.role !== 'admin') return ouvrirModal(`<h2>Import WhatsApp</h2><p>Seul un délégué peut importer la discussion WhatsApp.</p>`);
+  await lancerImportWA(fichiers);
+}
+
 /* -------------------------------------------------------- accueil */
 async function pageAccueil() {
   const [sujets, msgs, votes, evts, docs] = await Promise.all([store.sujets(), store.messages(), store.votes(), store.evenements(), store.documents()]);
@@ -180,7 +195,11 @@ async function pageAccueil() {
       ${prochains.length ? prochains.map((e) => `<a class="carte prochain" href="#agenda"><span class="date-bloc"><b>${new Date(e.debut).getDate()}</b><small>${new Date(e.debut).toLocaleDateString('fr-FR', { month: 'short' })}</small></span>
         <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
       <a class="btn" href="#sujets">Ouvrir les discussions</a>
+      ${me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Délégué · reprendre WhatsApp</b>
+        <small class="bloc">Seuls les nouveaux messages sont ajoutés, jamais en double. ${/iphone|ipad/i.test(navigator.userAgent) ? 'Dans WhatsApp : nom du groupe, Exporter la discussion, Sans médias, Enregistrer dans Fichiers. Puis touche le bouton.' : 'Plus rapide : dans WhatsApp, ⋮, Plus, Exporter la discussion, Sans médias, puis choisis P&amp;M Curie.'}</small>
+        ${boutonImportWA('f-wa-accueil')}</div>` : ''}
     </div></div>${nav('accueil')}`;
+  brancherImportWA('f-wa-accueil');
   localStorage.setItem('vu-accueil', String(Date.now()));
 }
 
@@ -665,14 +684,14 @@ async function pageGroupe() {
           <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
           <button class="btn secondaire">Enregistrer les codes</button></form>
         ${store.mode === 'enligne' ? `<h3 class="titre-groupe">WhatsApp</h3>
-        <label class="btn">Importer un export WhatsApp<input type="file" accept=".txt,.zip,text/plain,application/zip" id="f-wa" hidden></label>
+        ${boutonImportWA('f-wa')}
         <button class="btn secondaire" data-act="charger-historique">Recharger l'historique repris des vidéos</button><p class="petit" id="imp"></p>
         <details class="carte aide"><summary><b>Comment ?</b></summary>
           <b>Importer les nouveaux messages de WhatsApp</b>
           <ol>
-            <li>Dans WhatsApp, ouvre le groupe, touche ⋮ (ou le nom du groupe sur iPhone), puis Plus, puis « Exporter la discussion ».</li>
-            <li>Choisis « Inclure les médias » pour récupérer les photos et documents, sinon « Sans médias ».</li>
-            <li>Enregistre le fichier dans le téléphone (Fichiers ou Drive), puis reviens ici et touche « Importer un export WhatsApp ».</li>
+            <li><b>Android, le plus rapide</b> : dans WhatsApp, ouvre le groupe, ⋮, Plus, « Exporter la discussion », « Sans médias », puis choisis <b>P&amp;M Curie</b> dans la liste. L'import se lance tout seul.</li>
+            <li><b>iPhone</b> : touche le nom du groupe, « Exporter la discussion », « Sans médias », « Enregistrer dans Fichiers ». Reviens ici, touche « Importer la discussion WhatsApp » et choisis le fichier.</li>
+            <li>« Inclure les médias » récupère aussi les photos et documents, mais c'est plus long.</li>
             <li>À refaire quand tu veux : seuls les messages nouveaux sont ajoutés, jamais en double. Ils sont rangés dans le bon sujet, sinon dans « Autres messages WhatsApp ».</li>
           </ol>
           <b>Historique repris des vidéos</b>
@@ -691,12 +710,7 @@ async function pageGroupe() {
     </div></div>${nav('groupe')}`;
   const fc = document.getElementById('f-codes');
   const fwa = document.getElementById('f-wa');
-  if (fwa) fwa.onchange = async () => {
-    const p = document.getElementById('imp'); const f = fwa.files[0]; if (!f) return;
-    try { const r = await importerWhatsApp(f, (m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); ouvrirModal(`<h2>Import terminé</h2><p>${esc(r)}</p><button class="btn" onclick="location.hash='#sujets'">Voir les sujets</button>`); }
-    catch (e) { p.textContent = e.message; }
-    fwa.value = '';
-  };
+  if (fwa) brancherImportWA('f-wa');
   const bn = document.getElementById('b-notif');
   if (bn) bn.onclick = async () => {
     const et = document.getElementById('notif-etat'); bn.disabled = true;
@@ -854,11 +868,26 @@ async function chargerHistorique(progres) {
   const total = (r0.messages || 0) + (r0.autres || 0) + nDocs;
   return total ? `${total} élément${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''} ou mis à jour (${r0.messages || 0} message${r0.messages > 1 ? 's' : ''}, ${r0.autres || 0} vote${r0.autres > 1 ? 's' : ''} ou date${r0.autres > 1 ? 's' : ''}, ${nDocs} document${nDocs > 1 ? 's' : ''}).` : 'Rien de nouveau : tout était déjà à jour.';
 }
-async function importerWhatsApp(fichier, progres) {
+async function lancerImportWA(fichiers) {
+  ouvrirModal(`<h2>Import WhatsApp</h2><p id="imp-modal">Lecture du fichier…</p>`);
+  const maj = (m) => { const q = document.getElementById('imp-modal'); if (q) q.textContent = m; };
+  try {
+    const r = await importerWhatsApp(fichiers, maj);
+    ouvrirModal(`<h2>Import terminé</h2><p>${esc(r)}</p><button class="btn" onclick="location.hash='#sujets'">Voir les sujets</button>`);
+  } catch (e) { ouvrirModal(`<h2>Import impossible</h2><p>${esc(e.message)}</p>`); }
+}
+const boutonImportWA = (id) => `<label class="btn">${ico('docs', 20)}Importer la discussion WhatsApp<input type="file" accept=".txt,.zip,text/plain,application/zip,image/*,application/pdf" multiple id="${id}" hidden></label>`;
+const brancherImportWA = (id) => { const f = document.getElementById(id); if (f) f.onchange = async () => { const l = [...f.files]; f.value = ''; if (l.length) await lancerImportWA(l); }; };
+
+async function importerWhatsApp(fichiers, progres) {
   progres('Lecture du fichier…');
+  const liste = [].concat(fichiers).filter(Boolean);
+  const fichier = liste.find((f) => /\.zip$/i.test(f.name) || (f.type || '').includes('zip')) || liste.find((f) => /\.txt$/i.test(f.name) || f.type === 'text/plain');
+  if (!fichier) throw new Error("Aucune discussion WhatsApp (.txt ou .zip) dans ce partage.");
   let texte, medias = {};
-  if (/\.zip$/i.test(fichier.name) || fichier.type.includes('zip')) ({ texte, medias } = await ouvrirZip(fichier));
+  if (/\.zip$/i.test(fichier.name) || (fichier.type || '').includes('zip')) ({ texte, medias } = await ouvrirZip(fichier));
   else texte = await fichier.text();
+  for (const f of liste) if (f !== fichier) medias[f.name.split('/').pop()] = { async: async () => f };
   const msgs = lireExport(texte);
   if (!msgs.length) throw new Error("Ce fichier n'est pas un export de discussion WhatsApp.");
   const existants = await store.sujets();

@@ -16,6 +16,14 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="ouverture"><img src="icons/ecole.jpg" alt=""><div class="ouv-nom"><small>Parents d'élèves</small><b>P. et M. Curie</b></div></div>
+<script>
+(function () {
+  var o = document.getElementById('ouverture');
+  try { if (sessionStorage.getItem('ouvert')) { o.remove(); return; } sessionStorage.setItem('ouvert', '1'); } catch (e) {}
+  setTimeout(function () { o.classList.add('fin'); setTimeout(function () { o.remove(); }, 600); }, 2000);
+})();
+</script>
 <main id="app"><div class="page centre"><p>Chargement…</p></div></main>
 <script type="module" src="app.js"></script>
 </body>

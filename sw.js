@@ -1,14 +1,29 @@
 // Garde l'appli disponible hors connexion (l'interface ; les données viennent du réseau).
-const CACHE = 'pmcurie-v17';
+const CACHE = 'pmcurie-v19';
 const FICHIERS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'util.js', 'whatsapp.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/ecole.jpg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE).map((x) => caches.delete(x)))));
+  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE && x !== 'pmcurie-partage').map((x) => caches.delete(x)))));
   self.clients.claim();
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // Partage Android : WhatsApp « Exporter la discussion » vers l'appli
+  if (e.request.method === 'POST' && url.pathname.endsWith('/partage')) {
+    e.respondWith((async () => {
+      const f = await e.request.formData();
+      const c = await caches.open('pmcurie-partage');
+      for (const k of await c.keys()) await c.delete(k);
+      let i = 0;
+      for (const fichier of f.getAll('fichiers')) {
+        if (!fichier || typeof fichier === 'string') continue;
+        await c.put('./partage/' + (i++), new Response(fichier, { headers: { 'content-type': fichier.type || 'application/octet-stream', 'x-nom': encodeURIComponent(fichier.name || 'fichier') } }));
+      }
+      return Response.redirect('./#import-wa', 303);
+    })());
+    return;
+  }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Réseau d'abord (mises à jour immédiates), cache si hors ligne
   e.respondWith(fetch(e.request).then((r) => {

@@ -231,3 +231,15 @@ input.code{border-width:1.5px}
 .date-bloc{display:flex;flex-direction:column;align-items:center;justify-content:center;width:52px;height:52px;border-radius:14px;background:var(--menthe);flex:none}
 .date-bloc b{font-size:20px;line-height:1}.date-bloc small{font-size:12px;color:var(--gris)}
 a.banniere{display:block}
+
+#ouverture{position:fixed;inset:0;z-index:999;background:#F8F5EE;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:24px;transition:opacity .6s ease}
+#ouverture img{width:100%;max-width:520px;aspect-ratio:4/3;object-fit:cover;border-radius:28px;box-shadow:0 12px 34px rgba(46,51,72,.22);display:block;animation:ouv-zoom 2.4s ease-out both}
+.ouv-nom{text-align:center;color:#2E3348;display:flex;flex-direction:column;animation:ouv-texte .9s .3s ease-out both}
+.ouv-nom small{font-size:16px;font-weight:700;color:#A65C62}.ouv-nom b{font-family:Fredoka,Nunito,sans-serif;font-size:36px;font-weight:600}
+#ouverture.fin{opacity:0;pointer-events:none}
+@keyframes ouv-zoom{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}
+@keyframes ouv-texte{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+.import-wa{background:var(--menthe);border-color:transparent}
+.import-wa .btn{margin-top:4px}
+label.btn{display:flex;flex-direction:row;font-size:16px;color:#fff}
