@@ -180,10 +180,7 @@ async function pageSujets() {
         <span class="trancher-ico">${ico('vote', 24)}</span>
         <span class="trancher-txt"><small>À TRANCHER · CLÔTURE ${esc(jour(v.cloture).toUpperCase())}</small><b>${esc(v.question)}</b></span>
         <span class="trancher-n">${v.comptes.reduce((a, b) => a + b, 0)} votes</span></a>`).join('')}
-      ${!sujets.length && me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile"><b>Charger l'historique du groupe WhatsApp</b>
-        <small class="bloc">11 sujets, 60 messages, les votes, les dates, et 23 documents et photos repris des vidéos. À faire une seule fois.</small>
-        <button class="btn" data-act="charger-historique">Charger l'historique</button><p class="petit" id="imp"></p></div>` : ''}
-      ${!sujets.length && me.role !== 'admin' ? '<p class="petit">Aucun sujet pour le moment.</p>' : ''}
+      ${!sujets.length ? `<p class="petit">Aucun sujet pour le moment.${me.role === 'admin' ? ' Pour reprendre l\'historique de WhatsApp : onglet Groupe.' : ''}</p>` : ''}
       <div class="ligne-titre"><h2>Sujets</h2><span class="petit">Les plus actifs</span></div>
       <div class="grille">${stats.map(({ s, dernier, nonLus }) => `
         <a class="carte-sujet" href="#sujet-${s.id}" style="background:${COULEURS[s.couleur] || COULEURS.peche}">
@@ -750,9 +747,11 @@ function brancherActions(sujetId, sujet, votes, docs) {
       catch (e) { p.textContent = e.message; b.disabled = false; }
     }
     if (a === 'charger-historique') {
+      if (etat.importEnCours) return; etat.importEnCours = true;
       const p = document.getElementById('imp'); b.disabled = true;
       try { await chargerHistorique((m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); toast('Historique chargé.'); location.hash = '#sujets'; rendre(); }
-      catch (e) { p.textContent = e.message; b.disabled = false; }
+      catch (e) { const q = document.getElementById('imp'); if (q) q.textContent = e.message; b.disabled = false; }
+      finally { etat.importEnCours = false; }
     }
     if (a === 'reset-demo' && await confirmer('Effacer la démo et repartir des données de départ ?')) { store.reset(); location.hash = ''; location.reload(); }
   });
@@ -790,7 +789,7 @@ async function dechiffrer(enveloppe, code) {
 }
 async function chargerHistorique(progres) {
   progres('Téléchargement…');
-  const r = await fetch('historique.chiffre.json', { cache: 'no-store' });
+  const r = await fetch('historique.chiffre.json?v=' + Date.now(), { cache: 'no-store' });
   if (!r.ok) throw new Error("Fichier d'historique introuvable.");
   const enveloppe = await r.json();
   let h = null;
@@ -832,7 +831,7 @@ async function importerWhatsApp(fichier, progres) {
     progres(`Messages ${Math.min(i + 300, tuples.length)}/${tuples.length}…`);
     const lot = tuples.slice(i, i + 300);
     const sujetsLot = Object.values(sujets).filter((s) => lot.some((t) => t[0] === s.id));
-    const r = await store.api('POST', '/import', { sujets: sujetsLot, messages: lot });
+    const r = await store.api('POST', '/import', { sujets: sujetsLot, messages: lot, suite: i > 0 });
     ajoutes += r.messages || 0; Object.assign(ids, r.ids);
   }
   // Photos et documents joints (export « avec médias »)
@@ -845,7 +844,7 @@ async function importerWhatsApp(fichier, progres) {
     return SUJET_DIVERS.titre;
   };
   const manquants = [...new Set(joints.map(sujetDe))].filter((t) => !ids[cleSujet(t)] && !existants.find((x) => x.titre === t));
-  if (manquants.length) Object.assign(ids, (await store.api('POST', '/import', { sujets: manquants.map((t) => sujets[t]), messages: [] })).ids);
+  if (manquants.length) Object.assign(ids, (await store.api('POST', '/import', { sujets: manquants.map((t) => sujets[t]), messages: [], suite: true })).ids);
   let nDocs = 0, n = 0;
   for (const m of joints) {
     n++; progres(`Pièces jointes ${n}/${joints.length}…`);

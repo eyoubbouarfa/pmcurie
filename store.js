@@ -5,9 +5,13 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) 
 const nowIso = () => new Date().toISOString();
 
 function compterVote(v, reponses, moiId, membres = []) {
-  const comptes = v.options.map((_, i) => (v.comptes_importes ? v.comptes_importes[i] || 0 : 0) + reponses.filter((r) => r.choix.includes(i)).length);
-  const nom = (id) => (id === moiId ? 'Toi' : membres.find((m) => m.user_id === id)?.prenom || 'Un parent');
-  const noms = v.options.map((_, i) => [...(v.votants_importes ? v.votants_importes[i] || [] : []), ...reponses.filter((r) => r.choix.includes(i)).map((r) => nom(r.user_id))]);
+  const prenom = (id) => membres.find((m) => m.user_id === id)?.prenom || '';
+  const nom = (id) => (id === moiId ? 'Toi' : prenom(id) || 'Un parent');
+  // Un parent qui avait déjà voté ce choix sur WhatsApp n'est pas compté deux fois
+  const importes = (i) => (v.votants_importes ? v.votants_importes[i] || [] : []);
+  const nouveaux = (i) => reponses.filter((r) => r.choix.includes(i) && !importes(i).includes(prenom(r.user_id)));
+  const comptes = v.options.map((_, i) => (v.comptes_importes ? v.comptes_importes[i] || 0 : 0) + nouveaux(i).length);
+  const noms = v.options.map((_, i) => [...importes(i).map((n) => reponses.some((r) => r.user_id === moiId && r.choix.includes(i) && prenom(moiId) === n) ? 'Toi' : n), ...nouveaux(i).map((r) => nom(r.user_id))]);
   const mien = reponses.find((r) => r.user_id === moiId);
   const votants = new Set([...(v.votants_importes || []).flat(), ...reponses.map((r) => r.user_id)]).size;
   return { ...v, comptes, noms, votants, sans_comptes: !v.comptes_importes && reponses.length === 0 && !!v.resultat, mes_choix: mien ? mien.choix : [] };

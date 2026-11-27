@@ -1,5 +1,5 @@
 // Garde l'appli disponible hors connexion (l'interface ; les données viennent du réseau).
-const CACHE = 'pmcurie-v10';
+const CACHE = 'pmcurie-v12';
 const FICHIERS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'util.js', 'whatsapp.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });

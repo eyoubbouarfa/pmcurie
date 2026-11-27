@@ -44,9 +44,37 @@ function init(env) {
     try { await env.DB.prepare("ALTER TABLE messages ADD COLUMN cle TEXT").run(); } catch (e) {}
     try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN votants_importes TEXT").run(); } catch (e) {}
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS msg_cle ON messages(cle)").run();
+    try { await dedoublonner(env); } catch (e) {}
     if (env.CODE_PARENTS && env.CODE_DELEGUES) await env.DB.prepare("INSERT OR IGNORE INTO conf(k,v) VALUES('code_parents',?),('code_delegues',?)").bind(env.CODE_PARENTS, env.CODE_DELEGUES).run();
   }).catch((e) => { PRET = null; throw e; });
   return PRET;
+}
+// Fusionne les doublons (sujets, votes, dates, documents) créés par deux imports simultanés
+async function dedoublonner(env) {
+  const tous = async (q) => (await env.DB.prepare(q).all()).results;
+  const st = [];
+  const grouper = (l, cle) => { const g = {}; l.forEach((x) => (g[cle(x)] = g[cle(x)] || []).push(x)); return Object.values(g).filter((x) => x.length > 1); };
+  for (const g of grouper(await tous("SELECT id, titre, cree FROM sujets ORDER BY cree"), (x) => x.titre)) {
+    const [garde, ...autres] = g;
+    for (const a of autres) {
+      for (const t of ["messages", "votes", "documents", "evenements"]) st.push(env.DB.prepare(`UPDATE ${t} SET sujet_id=? WHERE sujet_id=?`).bind(garde.id, a.id));
+      st.push(env.DB.prepare("DELETE FROM sujets WHERE id=?").bind(a.id));
+    }
+  }
+  if (st.length) await env.DB.batch(st.splice(0));
+  const reps = await tous("SELECT vote_id, COUNT(*) n FROM reponses GROUP BY vote_id");
+  const nRep = (id) => reps.find((r) => r.vote_id === id)?.n || 0;
+  for (const g of grouper(await tous("SELECT id, sujet_id, question, cree FROM votes ORDER BY cree"), (x) => x.sujet_id + "|" + x.question)) {
+    g.sort((a, b) => nRep(b.id) - nRep(a.id));
+    const [garde, ...autres] = g;
+    for (const a of autres) st.push(env.DB.prepare("UPDATE OR IGNORE reponses SET vote_id=? WHERE vote_id=?").bind(garde.id, a.id),
+      env.DB.prepare("DELETE FROM reponses WHERE vote_id=?").bind(a.id), env.DB.prepare("DELETE FROM votes WHERE id=?").bind(a.id));
+  }
+  for (const g of grouper(await tous("SELECT id, titre, debut FROM evenements ORDER BY cree"), (x) => x.titre + "|" + x.debut))
+    for (const a of g.slice(1)) st.push(env.DB.prepare("DELETE FROM evenements WHERE id=?").bind(a.id));
+  for (const g of grouper(await tous("SELECT id, famille, titre, version FROM documents ORDER BY cree"), (x) => x.famille + "|" + x.titre + "|" + x.version))
+    for (const a of g.slice(1)) st.push(env.DB.prepare("DELETE FROM morceaux WHERE doc_id=?").bind(a.id), env.DB.prepare("DELETE FROM documents WHERE id=?").bind(a.id));
+  for (let i = 0; i < st.length; i += 80) await env.DB.batch(st.slice(i, i + 80));
 }
 const conf = async (env, k) => (await env.DB.prepare("SELECT v FROM conf WHERE k=?").bind(k).first())?.v;
 
@@ -272,6 +300,15 @@ async function router(req, env, ctx) {
   // Import d'historique (vidéos ou export WhatsApp) : répétable, sans doublon
   if (M === "POST" && p === "/import") {
     exigerAdmin();
+    if (!corps.suite) {
+      // Verrou atomique : un seul chargement à la fois (un verrou de plus de 90 s est considéré comme abandonné)
+      const pose = await env.DB.prepare("INSERT OR IGNORE INTO conf(k,v) VALUES('import_en_cours',?)").bind(maintenant()).run();
+      if (!pose.meta?.changes) {
+        const ancien = await conf(env, "import_en_cours");
+        const repris = Date.now() - Date.parse(ancien) > 90000 && (await env.DB.prepare("UPDATE conf SET v=? WHERE k='import_en_cours' AND v=?").bind(maintenant(), ancien).run()).meta?.changes;
+        if (!repris) throw new Erreur("Un chargement est déjà en cours. Patiente une minute.");
+      }
+    }
     const h = corps, st = [], ids = {}, titres = {};
     const existants = (await env.DB.prepare("SELECT id, titre FROM sujets").all()).results;
     let ordre = existants.length;
@@ -290,9 +327,16 @@ async function router(req, env, ctx) {
       st.push(env.DB.prepare("INSERT OR IGNORE INTO messages(id,sujet_id,auteur_id,auteur_nom,texte,cree,cle) VALUES(?,?,?,?,?,?,?)").bind(id(), ids[s], null, txt(nom, 40), txt(texte, 4000), iso(cree), k));
     }
     const nMessages = await lots(env, st.splice(0));
-    const votesExistants = (await env.DB.prepare("SELECT sujet_id, question FROM votes").all()).results;
+    const votesExistants = (await env.DB.prepare("SELECT id, sujet_id, question, comptes_importes FROM votes").all()).results;
     for (const v of h.votes || []) {
-      if (!ids[v.sujet] || votesExistants.some((x) => x.sujet_id === ids[v.sujet] && x.question === txt(v.question, 160))) continue;
+      if (!ids[v.sujet]) continue;
+      const deja = votesExistants.find((x) => x.sujet_id === ids[v.sujet] && x.question === txt(v.question, 160));
+      if (deja) {
+        // Vote déjà là : on met à jour les chiffres venus de WhatsApp
+        if (deja.comptes_importes && v.comptes) st.push(env.DB.prepare("UPDATE votes SET comptes_importes=?, votants_importes=?, resultat=? WHERE id=?")
+          .bind(JSON.stringify(v.comptes), v.votants ? JSON.stringify(v.votants) : null, v.resultat || null, deja.id));
+        continue;
+      }
       st.push(env.DB.prepare("INSERT INTO votes(id,sujet_id,question,options,multiple,comptes_importes,votants_importes,resultat,cloture,auteur_nom,cree) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
         .bind(id(), ids[v.sujet], txt(v.question, 160), JSON.stringify(v.options), v.multiple ? 1 : 0, v.comptes ? JSON.stringify(v.comptes) : null, v.votants ? JSON.stringify(v.votants) : null, v.resultat || null, iso(v.cloture), txt(v.auteur, 40), iso(v.cree)));
     }
@@ -303,7 +347,7 @@ async function router(req, env, ctx) {
         .bind(id(), ids[e.sujet], txt(e.titre, 100), iso(e.debut), txt(e.lieu, 100), e.statut, txt(e.source, 120), maintenant()));
     }
     const nAutres = await lots(env, st);
-    await env.DB.prepare("INSERT OR REPLACE INTO conf(k,v) VALUES('historique',?)").bind(maintenant()).run();
+    await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO conf(k,v) VALUES('historique',?)").bind(maintenant()), env.DB.prepare("DELETE FROM conf WHERE k='import_en_cours'")]);
     return json({ ok: true, ids, messages: nMessages, autres: nAutres });
   }
   // Un document importé (auteur d'origine conservé, sans notification, ignoré s'il existe déjà)
