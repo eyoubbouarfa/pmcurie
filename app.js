@@ -49,12 +49,15 @@ async function demarrer() {
 function finAtteinte() { return new Date() >= new Date(CONFIG.finAppli + 'T23:59:59'); }
 
 let dernierEcran = null;
+const positions = {};
 async function rendre() {
-  // Un rafraîchissement des données ne doit pas faire remonter l'écran
+  // Chaque écran garde sa position : rafraîchissement des données, ou retour depuis un sujet
   const ecranAvant = dernierEcran, defil = window.scrollY;
+  if (ecranAvant) positions[ecranAvant] = defil;
   dernierEcran = location.hash || '#accueil';
   try { await rendreEcran(); } finally {
-    if (ecranAvant === dernierEcran && defil) requestAnimationFrame(() => window.scrollTo(0, defil));
+    const cible = ecranAvant === dernierEcran ? defil : (dernierEcran.startsWith('#sujet-') ? null : positions[dernierEcran]);
+    if (cible) requestAnimationFrame(() => window.scrollTo(0, cible));
   }
 }
 async function rendreEcran() {

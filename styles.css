@@ -305,3 +305,6 @@ body[data-page=votes] .carte-vote,body[data-page=votes] .vote{border-color:#5B3F
 .ligne-classe:last-child{border-bottom:none}
 .ligne-classe small{color:var(--gris);font-size:12.5px}
 .avatar.petit{width:30px;height:30px;font-size:13px;flex-shrink:0}
+
+.nav-pastille{top:8px;left:calc(50% + 7px);min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:#ECE6FF;color:#5B3FE0;font-size:9.5px;border:1px solid #D8D1EE}
+.pastille{top:10px;right:10px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:rgba(255,255,255,.85);color:#5B3FE0;font-size:11px;border:1px solid #D8D1EE}

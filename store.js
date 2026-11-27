@@ -119,6 +119,7 @@ class ApiStore {
   }
   async init() {
     await this.rafraichir(false);
+    this.retablirNotifications();
     setInterval(() => { if (document.visibilityState === 'visible') this.rafraichir(); }, 30000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.rafraichir(); });
     navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data === 'rafraichir') this.rafraichir(); });
@@ -186,8 +187,21 @@ class ApiStore {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
     }
     await this.api('POST', '/moi/abonnement', { abonnement: sub.toJSON() });
+    localStorage.removeItem('notif-coupees'); localStorage.setItem('notif-envoyee', sub.endpoint);
+  }
+  // Si les notifications étaient autorisées mais que l'abonnement a été perdu (mise à jour, nettoyage), on le refait sans rien demander
+  async retablirNotifications() {
+    try {
+      if (!this.jeton || !('PushManager' in window) || Notification.permission !== 'granted' || localStorage.getItem('notif-coupees')) return;
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub && localStorage.getItem('notif-envoyee') === sub.endpoint) return;
+      await this.activerNotifications();
+      const s2 = await reg.pushManager.getSubscription(); if (s2) localStorage.setItem('notif-envoyee', s2.endpoint);
+    } catch (e) {}
   }
   async desactiverNotifications() {
+    localStorage.setItem('notif-coupees', '1');
     const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
     if (sub) await sub.unsubscribe();
     await this.api('POST', '/moi/abonnement', { abonnement: null });
