@@ -263,3 +263,32 @@ a.trancher{background:linear-gradient(120deg,#5B3FE0 0%,#7A3FE0 50%,#D92D7A 100%
 .accueil-illu{margin:10px 10px 0;border-radius:26px;padding:5px;background:linear-gradient(120deg,#F9B233,#D92D7A 35%,#5B3FE0 65%,#2FB4D6)}
 .accueil-illu img{border-radius:21px}
 .accueil-illu::after{inset:5px;border-radius:21px}
+.date-trouvee{display:flex;flex-direction:column;gap:8px;padding:12px}
+
+/* ---- Onglets en couleur, plus contrastés ---- */
+body[data-page=votes] .entete,body[data-page=agenda] .entete,body[data-page=docs] .entete,body[data-page=groupe] .entete{margin:0 0 6px;padding:26px 18px 22px;border-radius:0 0 26px 26px;color:#fff;box-shadow:0 8px 20px rgba(31,27,61,.18)}
+body[data-page] .entete h1{color:inherit}
+body[data-page=votes] .entete{background:linear-gradient(120deg,#5B3FE0,#D92D7A)}
+body[data-page=agenda] .entete{background:linear-gradient(120deg,#F9B233,#F0603A 45%,#D92D7A)}
+body[data-page=docs] .entete{background:linear-gradient(120deg,#2F6BFF,#2FB4D6)}
+body[data-page=groupe] .entete{background:linear-gradient(120deg,#2FB4D6,#5B3FE0)}
+body[data-page=votes] .entete *,body[data-page=agenda] .entete *,body[data-page=docs] .entete *,body[data-page=groupe] .entete *{color:#fff}
+/* cartes : blanches, ombrées, liseré de couleur */
+.carte,.doc,.evt-corps,.membre,.carte-vote{box-shadow:0 3px 12px rgba(31,27,61,.08)}
+body[data-page=docs] .doc{border-left:5px solid #2FB4D6}
+body[data-page=docs] .doc-ico{background:linear-gradient(135deg,#DDF4FA,#ECE6FF)}
+body[data-page=groupe] .carte,body[data-page=groupe] .membre{border-left:5px solid #5B3FE0;background:var(--blanc)}
+body[data-page=agenda] .evt-corps{border-left:5px solid #F0603A;background:var(--blanc)}
+body[data-page=agenda] .evt.provisoire .evt-corps{border-left-color:#F9B233;background:#FFF6E0}
+body[data-page=agenda] .evt.evt-trancher .evt-corps{border:2px dashed #D92D7A;background:#FFF0F6}
+body[data-page=agenda] .evt.evt-retenu .evt-corps{border:2px solid #5B3FE0;background:#F0ECFF}
+body[data-page=agenda] .evt-date b{color:#F0603A}
+body[data-page=votes] .titre-groupe,body[data-page=agenda] .titre-groupe,body[data-page=docs] .titre-groupe,body[data-page=groupe] .titre-groupe{color:#1F1B3D;font-weight:800}
+.puce.actif{background:linear-gradient(120deg,#5B3FE0,#D92D7A);border-color:transparent}
+.nav a.actif{color:#D92D7A}
+.nav a.actif svg{filter:drop-shadow(0 2px 4px rgba(217,45,122,.35))}
+.nav{box-shadow:0 -6px 20px rgba(31,27,61,.08)}
+.barre{background:#EEE9FB;height:10px}
+.barre span{background:linear-gradient(90deg,#2FB4D6,#5B3FE0)}
+.option.choisi .barre span{background:linear-gradient(90deg,#F9B233,#D92D7A)}
+body[data-page=votes] .carte-vote,body[data-page=votes] .vote{border-color:#5B3FE0}

@@ -55,6 +55,7 @@ async function rendre() {
   if (me.statut === 'attente') return ecranAttente();
   if (me.statut === 'refuse') return ecranRefus();
   const h = (location.hash || '#accueil').slice(1);
+  document.body.dataset.page = h.startsWith('sujet-') ? 'sujet' : h;
   if (h === 'accueil') return pageAccueil();
   if (h === 'import-wa') return recevoirPartage();
   if (h.startsWith('sujet-')) return pageSujet(h.slice(6));
@@ -340,9 +341,8 @@ async function pageSujet(id) {
       ev.preventDefault();
       const t = ta.value.trim(); if (!t) return;
       ta.value = '';
-      const dates = detecterDates(t);
-      etat.suggestion = dates.length ? { sujet: id, ...dates[0], titre: s.titre } : null;
       await store.envoyer(id, t);
+      await proposerDates([{ texte: t, sujet_id: id }], 'ton message');
     };
   }
   brancherActions(id, s, votes, docs);
@@ -377,6 +377,82 @@ function carteVote(v) {
     ${v.resultat ? `<div class="resultat-vote">${esc(v.resultat)}</div>` : ''}
     ${ouvert ? `<small class="petit">${v.mes_choix.length ? '<b class="ok">Tu as voté.</b> Touche un choix pour modifier. ' : '<b class="a-voter">À toi de voter.</b> '}${v.multiple ? 'Plusieurs choix possibles.' : 'Un seul choix.'} Lancé par ${esc(v.auteur_nom)}</small>` : ''}
   </div>`;
+}
+
+/* ------------------------------------- lecture des dates dans les textes */
+async function chargerJSZip() {
+  if (window.JSZip) return;
+  await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'jszip.min.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+}
+// Texte lisible d'un fichier : .txt, .docx, .pdf (les photos ne sont pas lues)
+async function extraireTexte(blob, nom) {
+  const ext = (nom.split('.').pop() || '').toLowerCase();
+  try {
+    if (ext === 'txt' || (blob.type || '').startsWith('text/')) return (await blob.text()).slice(0, 20000);
+    if (ext === 'docx') {
+      await chargerJSZip();
+      const z = await window.JSZip.loadAsync(blob);
+      const xml = await z.file('word/document.xml')?.async('string');
+      if (!xml) return '';
+      return xml.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&quot;/g, '"').slice(0, 20000);
+    }
+    if (ext === 'pdf' || blob.type === 'application/pdf') {
+      const pdfjs = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+      let t = '';
+      for (let p = 1; p <= Math.min(doc.numPages, 15); p++) t += (await (await doc.getPage(p)).getTextContent()).items.map((i) => i.str).join(' ') + '\n';
+      return t.slice(0, 20000);
+    }
+  } catch (e) {}
+  return '';
+}
+const DATES_VUES = 'pmcurie-dates-vues';
+function phraseAutour(texte, brut) {
+  const phrases = texte.split(/(?<=[.!?\n,;:])\s+|\s+et\s+(?=(?:la|le|les|l'|une?|on)\b)/i);
+  const cle = brut.split(/\s+/).find((w) => /\d/.test(w)) || '';
+  const p = phrases.find((x) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(cle)) || texte;
+  return p.replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+// Propose d'ajouter à l'agenda les dates à venir trouvées dans des textes (messages, documents, import)
+async function proposerDates(items, origine) {
+  let vues = []; try { vues = JSON.parse(localStorage.getItem(DATES_VUES) || '[]'); } catch (e) {}
+  const evts = await store.evenements();
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  const limite = new Date(auj); limite.setMonth(limite.getMonth() + 18);
+  const trouvees = [], cles = new Set();
+  for (const it of items) {
+    if (!it.texte) continue;
+    for (const d of detecterDates(it.texte, it.ref ? new Date(it.ref) : new Date())) {
+      if (d.date < auj || d.date > limite) continue;
+      const cle = `${it.sujet_id}|${d.date.toDateString()}|${d.avecHeure ? d.date.getHours() : ''}`;
+      if (cles.has(cle) || vues.includes(cle)) continue;
+      cles.add(cle);
+      const deja = evts.some((e) => new Date(e.debut).toDateString() === d.date.toDateString() && e.sujet_id === it.sujet_id);
+      trouvees.push({ cle, sujet_id: it.sujet_id, date: d.date, avecHeure: d.avecHeure, titre: phraseAutour(it.texte, d.brut), deja });
+    }
+  }
+  if (!trouvees.length) return;
+  trouvees.sort((a, b) => a.date - b.date);
+  const liste = trouvees.slice(0, 15);
+  const memoriser = () => { try { localStorage.setItem(DATES_VUES, JSON.stringify([...vues, ...liste.map((x) => x.cle)].slice(-500))); } catch (e) {} };
+  ouvrirModal(`<h2>${liste.length > 1 ? `${liste.length} dates repérées` : 'Date repérée'}</h2>
+    <p class="petit">Dans ${esc(origine)}. Coche celles à mettre dans l'agenda (elles seront « provisoires »).</p>
+    <form id="f-dates" class="pile">${liste.map((x, i) => `<div class="carte date-trouvee">
+      <label class="case"><input type="checkbox" name="c${i}" ${x.deja ? '' : 'checked'}> <b>${esc(jourLong(x.date))}${x.avecHeure ? ' à ' + heure(x.date) : ''}</b></label>
+      ${x.deja ? '<small class="bloc petit">Une date existe déjà ce jour-là pour ce sujet.</small>' : ''}
+      <input name="t${i}" value="${esc(x.titre)}" maxlength="80" aria-label="Titre"></div>`).join('')}
+      <button class="btn">Ajouter à l'agenda</button><button type="button" class="btn secondaire" id="b-dates-non">Ignorer</button></form>`);
+  document.getElementById('b-dates-non').onclick = () => { memoriser(); fermerModal(); };
+  document.getElementById('f-dates').onsubmit = async (ev) => {
+    ev.preventDefault(); const f = ev.target; const b = f.querySelector('button.btn'); b.disabled = true; b.textContent = 'Ajout…';
+    for (const [i, x] of liste.entries()) {
+      if (!f['c' + i].checked) continue;
+      const d = new Date(x.date); if (!x.avecHeure) d.setHours(9, 0, 0, 0);
+      await store.ajouterEvenement({ titre: (f['t' + i].value.trim() || 'Date repérée').slice(0, 80), debut: d.toISOString(), lieu: '', sujet_id: x.sujet_id, statut: 'provisoire', source: `Repéré dans ${origine}${x.avecHeure ? '' : ', heure à préciser'}` });
+    }
+    memoriser(); fermerModal(); toast('Dates ajoutées à l\'agenda');
+  };
 }
 
 /* ------------------------------------- dates proposées dans les votes */
@@ -580,11 +656,19 @@ async function modalDocument(pre = {}) {
         let blob = fic, nom = fic.name;
         if (fic.type.startsWith('image/')) { blob = await reduireImage(fic); nom = nom.replace(/\.\w+$/, '') + '.jpg'; }
         if (blob.size > 4 * 1024 * 1024) throw new Error('Fichier trop lourd (4 Mo max).');
-        await store.ajouterDocument({ ...base, nom_fichier: nom, mime: blob.type, contenu: await blobVersDataUrl(blob), texte: '' });
+        bouton.textContent = 'Lecture du document…';
+        const lu = await extraireTexte(fic, fic.name);
+        bouton.textContent = 'Envoi…';
+        await store.ajouterDocument({ ...base, nom_fichier: nom, mime: blob.type, contenu: await blobVersDataUrl(blob), texte: lu });
         if (pre.remplace) await store.majDocument(pre.remplace, { type: 'archive' });
+        fermerModal();
+        await proposerDates([{ texte: base.titre + '\n' + lu, sujet_id: base.sujet_id }], `le document « ${base.titre} »`);
+        return;
       } else if (type === 'texte') {
         await store.ajouterDocument({ ...base, texte: f.texte.value.trim() });
-        const d = detecterDates(f.texte.value); if (d.length) etat.suggestion = { sujet: base.sujet_id, ...d[0] };
+        fermerModal();
+        await proposerDates([{ texte: base.titre + '\n' + f.texte.value, sujet_id: base.sujet_id }], `la note « ${base.titre} »`);
+        return;
       } else {
         await store.ajouterDocument({ ...base, url: f.url.value.trim(), texte: '' });
       }
@@ -927,7 +1011,10 @@ async function lancerImportWA(fichiers) {
   const maj = (m) => { const q = document.getElementById('imp-modal'); if (q) q.textContent = m; };
   try {
     const r = await importerWhatsApp(fichiers, maj);
-    ouvrirModal(`<h2>Import terminé</h2><p>${esc(r)}</p><button class="btn" onclick="location.hash='#sujets'">Voir les sujets</button>`);
+    ouvrirModal(`<h2>Import terminé</h2><p>${esc(r)}</p><button class="btn" id="b-imp-ok">Continuer</button>`);
+    await new Promise((ok) => { document.getElementById('b-imp-ok').onclick = ok; });
+    fermerModal();
+    await proposerDates(importerWhatsApp.textes || [], 'la discussion WhatsApp');
   } catch (e) { ouvrirModal(`<h2>Import impossible</h2><p>${esc(e.message)}</p>`); }
 }
 const boutonImportWA = (id) => `<label class="btn">${ico('docs', 20)}Importer la discussion WhatsApp<input type="file" accept=".txt,.zip,text/plain,application/zip,image/*,application/pdf" multiple id="${id}" hidden></label>`;
@@ -991,6 +1078,8 @@ async function importerWhatsApp(fichiers, progres) {
     if (!r.deja) nDocs++;
   }
   await store.rafraichir();
+  const sujetsFinal = await store.sujets();
+  importerWhatsApp.textes = tuples.map((t) => ({ texte: t[3], ref: t[2], sujet_id: ids[t[0]] || sujetsFinal.find((x) => x.titre === Object.values(sujets).find((y) => y.id === t[0])?.titre)?.id })).filter((x) => x.sujet_id);
   return `${ajoutes} nouveau${ajoutes > 1 ? 'x' : ''} message${ajoutes > 1 ? 's' : ''} sur ${tuples.length} lus${ajoutes < tuples.length ? ' (les autres étaient déjà là)' : ''}${joints.length ? `, ${nDocs} pièce${nDocs > 1 ? 's' : ''} jointe${nDocs > 1 ? 's' : ''} ajoutée${nDocs > 1 ? 's' : ''}` : ''}.`;
 }
 function demanderTexte(question) {
