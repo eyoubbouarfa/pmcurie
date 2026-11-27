@@ -48,7 +48,16 @@ async function demarrer() {
 
 function finAtteinte() { return new Date() >= new Date(CONFIG.finAppli + 'T23:59:59'); }
 
+let dernierEcran = null;
 async function rendre() {
+  // Un rafraîchissement des données ne doit pas faire remonter l'écran
+  const ecranAvant = dernierEcran, defil = window.scrollY;
+  dernierEcran = location.hash || '#accueil';
+  try { await rendreEcran(); } finally {
+    if (ecranAvant === dernierEcran && defil) requestAnimationFrame(() => window.scrollTo(0, defil));
+  }
+}
+async function rendreEcran() {
   me = await store.me();
   if (finAtteinte()) return ecranFin();
   if (!me) return ecranAcces();
@@ -631,7 +640,7 @@ async function modalDocument(pre = {}) {
         `<label class="puce-radio"><input type="radio" name="type" value="${k}" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`}
       <label>Titre<input name="titre" required maxlength="90" value="${esc(pre.titre || '')}"></label>
       ${pre.sujet ? `<input type="hidden" name="sujet_id" value="${pre.sujet}">` : `<label>Sujet<select name="sujet_id">${sujets.map((s) => `<option value="${s.id}">${esc(s.titre)}</option>`).join('')}</select></label>`}
-      <label class="champ-fichier">Fichier (photo, PDF, Word… 4 Mo max)<input type="file" name="fichier" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt"></label>
+      <label class="champ-fichier">Fichier (photo, PDF, Word… 4 Mo max)<input type="file" name="fichier" accept="image/*,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt"></label>
       <label class="champ-texte" hidden>Ta note (compte rendu, infos à retenir…)<textarea name="texte" rows="6"></textarea></label>
       <label class="champ-lien" hidden>Adresse du lien<input name="url" type="url" placeholder="https://"></label>
       <p class="erreur" id="err-doc"></p>

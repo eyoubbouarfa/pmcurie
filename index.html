@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/ecole-apple-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 </head>
 <body>
 <div id="ouverture"><img src="icons/ecole.jpg" alt=""><div class="ouv-nom"><small>Parents d'élèves</small><b>P. et M. Curie</b></div></div>
@@ -27,7 +27,7 @@
 <main id="app"><div class="page centre"><p>Chargement…</p></div></main>
 <script>
 /* Mises à jour automatiques : si une version plus récente est en ligne, on vide les caches et on recharge. */
-window.VERSION_APPLI = 36;
+window.VERSION_APPLI = 37;
 (function () {
   function verifier() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
@@ -43,14 +43,12 @@ window.VERSION_APPLI = 36;
   window.addEventListener('pageshow', verifier);
   verifier();
   if ('serviceWorker' in navigator) {
-    var avait = !!navigator.serviceWorker.controller, fait = false;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
     }).catch(function () {});
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (avait && !fait) { fait = true; location.reload(); } });
   }
 })();
 </script>
-<script type="module" src="app.js?v=36"></script>
+<script type="module" src="app.js?v=37"></script>
 </body>
 </html>
