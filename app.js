@@ -178,6 +178,10 @@ async function pageSujets() {
         <span class="trancher-ico">${ico('vote', 24)}</span>
         <span class="trancher-txt"><small>À TRANCHER · CLÔTURE ${esc(jour(v.cloture).toUpperCase())}</small><b>${esc(v.question)}</b></span>
         <span class="trancher-n">${v.comptes.reduce((a, b) => a + b, 0)} votes</span></a>`).join('')}
+      ${!sujets.length && me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile"><b>Charger l'historique du groupe WhatsApp</b>
+        <small class="bloc">11 sujets, 60 messages, les votes, les dates, et 23 documents et photos repris des vidéos. À faire une seule fois.</small>
+        <button class="btn" data-act="charger-historique">Charger l'historique</button><p class="petit" id="imp"></p></div>` : ''}
+      ${!sujets.length && me.role !== 'admin' ? '<p class="petit">Aucun sujet pour le moment.</p>' : ''}
       <div class="ligne-titre"><h2>Sujets</h2><span class="petit">Les plus actifs</span></div>
       <div class="grille">${stats.map(({ s, dernier, nonLus }) => `
         <a class="carte-sujet" href="#sujet-${s.id}" style="background:${COULEURS[s.couleur] || COULEURS.peche}">
@@ -191,6 +195,7 @@ async function pageSujets() {
   const qi = document.getElementById('q');
   qi.oninput = () => { etat.recherche = qi.value; const pos = qi.selectionStart; pageSujets().then(() => { const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   const b = document.getElementById('b-sujet'); if (b) b.onclick = () => modalSujet();
+  brancherActions(null, null, [], []);
   const pt = document.getElementById('b-plus-tard'); if (pt) pt.onclick = () => { localStorage.setItem('notif-plus-tard', '1'); pageSujets(); };
 }
 
@@ -549,17 +554,11 @@ async function pageGroupe() {
           <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
           <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
           <button class="btn secondaire">Enregistrer les codes</button></form>
-        ${store.mode === 'enligne' ? `<label class="btn secondaire">Importer l'historique WhatsApp (une seule fois)<input type="file" accept=".json,application/json" id="f-import" hidden></label><p class="petit" id="imp"></p>` : ''}` : ''}
+        ${store.mode === 'enligne' ? `<button class="btn secondaire" data-act="charger-historique">Charger l'historique WhatsApp</button><p class="petit" id="imp"></p>` : ''}` : ''}
       <div class="note">${ico('cadenas', 20)}<span>Accès sur invitation, validé par un délégué. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
       ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
     </div></div>${nav('groupe')}`;
   const fc = document.getElementById('f-codes');
-  const fi = document.getElementById('f-import');
-  if (fi) fi.onchange = async () => {
-    const p = document.getElementById('imp'); p.textContent = 'Import en cours…';
-    try { const h = JSON.parse(await fi.files[0].text()); await store.importerHistorique(h); toast('Historique importé.'); }
-    catch (e) { p.textContent = e.message; }
-  };
   const bn = document.getElementById('b-notif');
   if (bn) bn.onclick = async () => {
     const et = document.getElementById('notif-etat'); bn.disabled = true;
@@ -641,6 +640,11 @@ function brancherActions(sujetId, sujet, votes, docs) {
       try { await store.importerHistorique((m) => (p.textContent = m)); p.textContent = 'Historique importé.'; }
       catch (e) { p.textContent = e.message; b.disabled = false; }
     }
+    if (a === 'charger-historique') {
+      const p = document.getElementById('imp'); b.disabled = true;
+      try { await chargerHistorique((m) => { p.textContent = m; }); toast('Historique chargé.'); location.hash = '#sujets'; rendre(); }
+      catch (e) { p.textContent = e.message; b.disabled = false; }
+    }
     if (a === 'reset-demo' && await confirmer('Effacer la démo et repartir des données de départ ?')) { store.reset(); location.hash = ''; location.reload(); }
   });
 }
@@ -666,6 +670,44 @@ function modalVote(sujetId) {
       multiple: !!fd.get('multiple'), cloture: new Date(fd.get('cloture')).toISOString() });
     fermerModal();
   };
+}
+
+/* ---------------------------------------------------------- historique WhatsApp */
+async function dechiffrer(enveloppe, code) {
+  const d = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  const cle = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: d(enveloppe.sel), iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d(enveloppe.iv) }, cle, d(enveloppe.donnees))));
+}
+async function chargerHistorique(progres) {
+  progres('Téléchargement…');
+  const r = await fetch('historique.chiffre.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error("Fichier d'historique introuvable.");
+  const enveloppe = await r.json();
+  let h = null;
+  const code = (await store.reglages()).code_admin;
+  try { h = await dechiffrer(enveloppe, code); } catch (e) {
+    const saisi = await demanderTexte("Code délégué d'origine (celui donné à la mise en ligne)");
+    if (!saisi) throw new Error('Chargement annulé.');
+    try { h = await dechiffrer(enveloppe, saisi.trim().toUpperCase()); } catch (e2) { throw new Error('Code incorrect.'); }
+  }
+  progres('Sujets, messages, votes et dates…');
+  await store.importerHistorique({ ...h, documents: [] });
+  const sujets = await store.sujets();
+  const idDe = Object.fromEntries(h.sujets.map((s) => [s.id, sujets.find((x) => x.titre === s.titre)?.id]));
+  let n = 0;
+  for (const d of h.documents) {
+    n++; progres(`Documents ${n}/${h.documents.length}…`);
+    await store.api('POST', '/documents', { sujet_id: idDe[d.sujet], famille: d.famille, titre: d.titre, type: d.type, nom_fichier: d.nom_fichier || null,
+      mime: d.mime || null, contenu: d.contenu || null, url: d.url || null, texte: d.texte || '' });
+  }
+  await store.rafraichir();
+}
+function demanderTexte(question) {
+  return new Promise((res) => {
+    ouvrirModal(`<h2>${esc(question)}</h2><form id="f-txt" class="pile"><input name="t" class="code" autocomplete="off"><button class="btn">Valider</button></form>`);
+    document.getElementById('f-txt').onsubmit = (ev) => { ev.preventDefault(); const v = ev.target.t.value; fermerModal(); res(v); };
+  });
 }
 
 /* ---------------------------------------------------------- modale */
