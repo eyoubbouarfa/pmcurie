@@ -62,7 +62,7 @@ function ecranAcces() {
     <div class="pad">
       <h1 class="marque">${esc(CONFIG.nomEcole)}</h1>
       <p class="sous">Le groupe des parents d'élèves, maternelle et élémentaire</p>
-      <form id="f-acces" class="pile">
+      <form id="f-acces" class="pile" novalidate>
         <label>Code d'invitation<input name="code" required autocomplete="off" autocapitalize="characters" class="code" placeholder="Donné par un délégué"></label>
         <label>Ton prénom<input name="prenom" required maxlength="40" placeholder="Prénom"></label>
         <fieldset class="pile"><legend>Tes enfants à l'école</legend><div id="enfants" class="pile"></div>
@@ -75,9 +75,14 @@ function ecranAcces() {
     </div></div>`;
   document.getElementById('f-acces').onsubmit = async (ev) => {
     ev.preventDefault();
-    const f = new FormData(ev.target);
-    try { await store.demanderAcces(f.get('code'), f.get('prenom').trim(), lireEnfants(ev.target)); rendre(); }
-    catch (e) { document.getElementById('err').textContent = e.message; }
+    const f = new FormData(ev.target), err = document.getElementById('err'), bouton = ev.target.querySelector('button.btn');
+    const enfants = lireEnfants(ev.target);
+    const manque = [!f.get('code').trim() && "le code d'invitation", !f.get('prenom').trim() && 'ton prénom',
+      enfants.some((e) => !e.prenom || !e.niveau || !e.enseignant) && "le prénom, le niveau et la maîtresse ou le maître de chaque enfant"].filter(Boolean);
+    if (manque.length) { err.textContent = 'Il manque ' + manque.join(', ') + '.'; err.scrollIntoView({ block: 'center' }); return; }
+    bouton.disabled = true; bouton.textContent = 'Connexion…'; err.textContent = '';
+    try { await store.demanderAcces(f.get('code'), f.get('prenom').trim(), enfants); rendre(); }
+    catch (e) { err.textContent = e.message === 'Failed to fetch' ? 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.' : e.message; err.scrollIntoView({ block: 'center' }); bouton.disabled = false; bouton.textContent = "Demander l'accès"; }
   };
   brancherEnfants([{}]);
 }
