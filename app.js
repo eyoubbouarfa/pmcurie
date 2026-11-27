@@ -70,7 +70,7 @@ const bandeauDemo = () => store.mode === 'demo' ? `<div class="demo">Mode démo 
 /* ---------------------------------------------------------- accès */
 function ecranAcces() {
   $app.innerHTML = `<div class="acces">
-    <div class="acces-illu">${illuEcole()}</div>
+    <div class="acces-illu"><img src="icons/ecole.jpg" alt="La cour de l'école Pierre et Marie Curie, en dessin"></div>
     <div class="pad">
       <h1 class="marque">${esc(CONFIG.nomEcole)}</h1>
       <p class="sous">Le groupe des parents d'élèves, maternelle et élémentaire</p>
@@ -167,6 +167,7 @@ async function pageSujets() {
   const resultats = q ? msgs.filter((m) => m.texte.toLowerCase().includes(q)).slice(-30).reverse() : [];
 
   $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <div class="banniere"><img src="icons/ecole.jpg" alt=""></div>
     <header class="entete"><div><div class="sous">${esc(CONFIG.nomEcole)}</div><h1>Bonjour ${esc(me.prenom)}</h1></div></header>
     <div class="pad pile">
       <label class="recherche">${ico('loupe', 18)}<input id="q" placeholder="Chercher dans tous les messages" value="${esc(etat.recherche)}" aria-label="Rechercher"></label>

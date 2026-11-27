@@ -35,7 +35,9 @@ fieldset{border:none;padding:0;margin:0}legend{font-size:13px;font-weight:800;ma
 .rond{width:44px;height:44px;border-radius:22px;border:2px solid var(--encre);background:var(--blanc);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--encre);text-decoration:none}
 .rond.plein{background:var(--sauge);border-color:var(--sauge);color:#fff}
 
-.acces-illu{background:var(--peche);height:190px;overflow:hidden}
+.acces-illu{background:var(--peche);height:230px;overflow:hidden}
+.acces-illu img,.banniere img{width:100%;height:100%;object-fit:cover;object-position:center 40%;display:block}
+.banniere{height:130px;overflow:hidden;border-radius:0 0 24px 24px}
 .marque{font-size:34px;margin-top:20px}
 .sous{font-size:14px;color:var(--gris2)}
 .acces form{margin-top:18px}
