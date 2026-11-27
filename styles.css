@@ -292,3 +292,8 @@ body[data-page=votes] .titre-groupe,body[data-page=agenda] .titre-groupe,body[da
 .barre span{background:linear-gradient(90deg,#2FB4D6,#5B3FE0)}
 .option.choisi .barre span{background:linear-gradient(90deg,#F9B233,#D92D7A)}
 body[data-page=votes] .carte-vote,body[data-page=votes] .vote{border-color:#5B3FE0}
+.aide ol{padding-left:20px;margin:6px 0 12px}
+.aide li{display:list-item;margin:4px 0;line-height:1.45}
+.aide li b{display:inline}
+.aide summary{display:list-item;cursor:pointer}
+.aide summary b{display:inline}

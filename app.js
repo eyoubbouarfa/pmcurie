@@ -78,7 +78,7 @@ function ecranAcces() {
       <h1 class="marque">${esc(CONFIG.nomEcole)}</h1>
       <p class="sous">Le groupe des parents d'élèves, maternelle et élémentaire</p>
       <form id="f-acces" class="pile" novalidate>
-        <label>Code d'invitation<input name="code" required autocomplete="off" autocapitalize="characters" class="code" placeholder="Donné par un délégué"></label>
+        <label>Code d'invitation<input name="code" required autocomplete="off" autocapitalize="characters" class="code" placeholder="Reçu dans le message du groupe"></label>
         <label>Ton prénom<input name="prenom" required maxlength="40" placeholder="Prénom"></label>
         <fieldset class="pile"><legend>Tes enfants à l'école</legend><div id="enfants" class="pile"></div>
           <button type="button" class="lien-btn" id="add-enfant">+ Ajouter un autre enfant</button></fieldset>
@@ -86,7 +86,7 @@ function ecranAcces() {
         <button class="btn">Demander l'accès</button>
       </form>
       <div class="note">${ico('cadenas', 20)}<span>Accès réservé aux parents qui ont le code. Tout est effacé le 31 décembre 2027.</span></div>
-      ${store.mode === 'demo' ? `<p class="petit">Démo : code <b>${esc(CONFIG.codeDemo)}</b> (parent) ou <b>${esc(CONFIG.codeAdminDemo)}</b> (délégué).</p>` : ''}
+      ${store.mode === 'demo' ? `<p class="petit">Démo : code <b>${esc(CONFIG.codeDemo)}</b> (parent) ou <b>${esc(CONFIG.codeAdminDemo)}</b>.</p>` : ''}
     </div></div>`;
   document.getElementById('f-acces').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -143,13 +143,13 @@ async function modalMesEnfants() {
 }
 function ecranAttente() {
   $app.innerHTML = `<div class="page centre">${illu('groupe', 140, 112)}<h1>Demande envoyée</h1>
-    <p>Un délégué doit valider ton accès. Tu peux fermer l'appli : elle s'ouvrira normalement une fois validée.</p>
+    <p>Ton accès est en cours d'ouverture. Touche « Vérifier » dans un instant.</p>
     <button class="btn secondaire" id="b-rafraichir">Vérifier</button>
     ${store.mode === 'demo' ? '<button class="btn" id="b-simuler">Démo : simuler la validation</button>' : ''}</div>`;
   document.getElementById('b-rafraichir').onclick = async () => { if (store.rafraichir) await store.rafraichir(false); rendre(); };
   const s = document.getElementById('b-simuler'); if (s) s.onclick = () => store.validerMoiDemo();
 }
-function ecranRefus() { $app.innerHTML = `<div class="page centre"><h1>Accès refusé</h1><p>Contacte un délégué si c'est une erreur.</p></div>`; }
+function ecranRefus() { $app.innerHTML = `<div class="page centre"><h1>Accès refusé</h1><p>Contacte un parent du groupe si c'est une erreur.</p></div>`; }
 function ecranFin() { $app.innerHTML = `<div class="page centre">${illu('ecole', 140, 112)}<h1>Fin de l'appli</h1><p>Comme prévu, le groupe a fermé le 31 décembre 2027 et toutes les données ont été effacées.</p></div>`; }
 
 /* ---------------------------------------------------------- sujets */
@@ -166,7 +166,7 @@ async function recevoirPartage() {
   } catch (e) {}
   await pageAccueil();
   if (!fichiers.length) return;
-  if (me.role !== 'admin') return ouvrirModal(`<h2>Import WhatsApp</h2><p>Seul un délégué peut importer la discussion WhatsApp.</p>`);
+  if (me.role !== 'admin') return ouvrirModal(`<h2>Import WhatsApp</h2><p>Tu n'as pas accès à l'import WhatsApp.</p>`);
   await lancerImportWA(fichiers);
 }
 
@@ -818,9 +818,9 @@ async function pageGroupe() {
       ${admin ? `<h3 class="titre-groupe">Réglages</h3>
         <form id="f-codes" class="carte pile">
           <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
-          <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
-          <button class="btn secondaire">Enregistrer les codes</button></form>
-        ${store.mode === 'enligne' ? `<h3 class="titre-groupe">WhatsApp</h3>
+          <input type="hidden" name="code_admin" value="${esc(reglages.code_admin || '')}">
+          <button class="btn secondaire">Enregistrer le code</button></form>
+        ${store.mode === 'enligne' && /^emmanuelle/i.test((me.prenom || '').trim()) ? `<h3 class="titre-groupe">WhatsApp</h3>
         ${boutonImportWA('f-wa')}
         <button class="btn secondaire" data-act="charger-historique">Recharger l'historique repris des vidéos</button><p class="petit" id="imp"></p>
         <details class="carte aide"><summary><b>Comment ?</b></summary>
@@ -839,7 +839,7 @@ async function pageGroupe() {
           <ol>
             <li>Un parent qui entre le bon code arrive directement dans le groupe.</li>
             <li>Si quelqu'un ne devrait pas être là, touche « Retirer » à côté de son nom. Change aussi le code parents ci-dessus si besoin.</li>
-            <li>Tous les parents du groupe sont délégués : chacun peut importer WhatsApp, retirer quelqu'un ou changer le code.</li>
+            <li>Chaque parent peut retirer quelqu'un du groupe ou changer le code d'invitation.</li>
           </ol>
         </details>` : ''}` : ''}
       <div class="note">${ico('cadenas', 20)}<span>Accès par code d'invitation. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
@@ -858,7 +858,7 @@ async function pageGroupe() {
       pageGroupe();
     } catch (e) { et.textContent = e.message; bn.disabled = false; }
   };
-  if (fc) fc.onsubmit = async (ev) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(fc)); await store.changerReglages({ code_invitation: f.code_invitation.trim().toUpperCase(), code_admin: f.code_admin.trim().toUpperCase() }); toast('Codes enregistrés.'); };
+  if (fc) fc.onsubmit = async (ev) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(fc)); await store.changerReglages({ code_invitation: f.code_invitation.trim().toUpperCase(), code_admin: f.code_admin.trim().toUpperCase() }); toast('Code enregistré.'); };
   $app.querySelectorAll('[data-vue]').forEach((b) => b.onclick = () => { etat.vueMembres = b.dataset.vue; pageGroupe(); });
   brancherActions(null, null, [], []);
 }
@@ -988,7 +988,7 @@ async function chargerHistorique(progres) {
   let h = null;
   const code = (await store.reglages()).code_admin;
   try { h = await dechiffrer(enveloppe, code); } catch (e) {
-    const saisi = await demanderTexte("Code délégué d'origine (celui donné à la mise en ligne)");
+    const saisi = await demanderTexte("Code de l'historique");
     if (!saisi) throw new Error('Chargement annulé.');
     try { h = await dechiffrer(enveloppe, saisi.trim().toUpperCase()); } catch (e2) { throw new Error('Code incorrect.'); }
   }
