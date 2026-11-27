@@ -6,8 +6,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#FBF7F6",
-  "theme_color": "#F3EAF1",
+  "background_color": "#F8F6FD",
+  "theme_color": "#FFE6EF",
   "icons": [
     {
       "src": "icons/ecole-192.png",
