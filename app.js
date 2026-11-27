@@ -349,16 +349,13 @@ async function pageVotes() {
   const [votes, sujets] = await Promise.all([store.votes(), store.sujets()]);
   const maint = new Date();
   const enCours = votes.filter((v) => new Date(v.cloture) > maint).sort((a, b) => (a.mes_choix.length - b.mes_choix.length) || a.cloture.localeCompare(b.cloture));
-  const finis = votes.filter((v) => new Date(v.cloture) <= maint).sort((a, b) => b.cloture.localeCompare(a.cloture));
   const titre = (id) => sujets.find((s) => s.id === id)?.titre || '';
   const bloc = (v) => `<div class="pile-vote"><a class="mini-sujet" href="#sujet-${v.sujet_id}">${esc(titre(v.sujet_id))} ›</a>${carteVote(v)}</div>`;
   $app.innerHTML = `${bandeauDemo()}<div class="ecran">
     <header class="entete"><h1>Votes</h1></header>
     <div class="pad pile">
       ${etat.aVoter ? `<div class="alerte-vote">${ico('vote', 20)}<span>${etat.aVoter} vote${etat.aVoter > 1 ? 's' : ''} attend${etat.aVoter > 1 ? 'ent' : ''} ta réponse.</span></div>` : ''}
-      <h3 class="titre-groupe">En cours (${enCours.length})</h3>
-      ${enCours.map(bloc).join('') || '<p class="petit">Aucun vote en cours. Pour en lancer un, ouvre un sujet et touche « + ».</p>'}
-      ${finis.length ? `<details class="passes"><summary>Votes terminés (${finis.length})</summary><div class="pile">${finis.map(bloc).join('')}</div></details>` : ''}
+      ${enCours.map(bloc).join('') || '<p class="petit">Aucun vote en cours. Pour en lancer un, ouvre un sujet et touche « + ». Les votes terminés restent visibles dans leur sujet.</p>'}
     </div></div>${nav('votes')}`;
   brancherActions(null, null, votes, []);
 }
