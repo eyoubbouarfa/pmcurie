@@ -195,7 +195,7 @@ async function pageAccueil() {
       ${prochains.length ? prochains.map((e) => `<a class="carte prochain" href="#agenda"><span class="date-bloc"><b>${new Date(e.debut).getDate()}</b><small>${new Date(e.debut).toLocaleDateString('fr-FR', { month: 'short' })}</small></span>
         <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
       <a class="btn" href="#sujets">Ouvrir les discussions</a>
-      ${me.role === 'admin' && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Reprendre WhatsApp</b>
+      ${/^emmanuelle/i.test((me.prenom || '').trim()) && store.mode === 'enligne' ? `<div class="carte pile import-wa"><b>Reprendre WhatsApp</b>
         <small class="bloc">Seuls les nouveaux messages sont ajoutés, jamais en double. ${/iphone|ipad/i.test(navigator.userAgent) ? 'Dans WhatsApp : nom du groupe, Exporter la discussion, Sans médias, Enregistrer dans Fichiers. Puis touche le bouton.' : 'Plus rapide : dans WhatsApp, ⋮, Plus, Exporter la discussion, Sans médias, puis choisis P&amp;M Curie.'}</small>
         ${boutonImportWA('f-wa-accueil')}</div>` : ''}
     </div></div>${nav('accueil')}`;
