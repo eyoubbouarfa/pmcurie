@@ -70,7 +70,7 @@ function ecranAcces() {
         <p class="erreur" id="err"></p>
         <button class="btn">Demander l'accès</button>
       </form>
-      <div class="note">${ico('cadenas', 20)}<span>Emmanuelle valide chaque demande. Tout est effacé le 31 décembre 2027.</span></div>
+      <div class="note">${ico('cadenas', 20)}<span>Un délégué valide chaque demande. Tout est effacé le 31 décembre 2027.</span></div>
       ${store.mode === 'demo' ? `<p class="petit">Démo : code <b>${esc(CONFIG.codeDemo)}</b> (parent) ou <b>${esc(CONFIG.codeAdminDemo)}</b> (délégué).</p>` : ''}
     </div></div>`;
   document.getElementById('f-acces').onsubmit = async (ev) => {
@@ -123,7 +123,7 @@ async function modalMesEnfants() {
 }
 function ecranAttente() {
   $app.innerHTML = `<div class="page centre">${illu('groupe', 140, 112)}<h1>Demande envoyée</h1>
-    <p>Emmanuelle doit valider ton accès. Tu peux fermer l'appli : elle s'ouvrira normalement une fois validée.</p>
+    <p>Un délégué doit valider ton accès. Tu peux fermer l'appli : elle s'ouvrira normalement une fois validée.</p>
     <button class="btn secondaire" id="b-rafraichir">Vérifier</button>
     ${store.mode === 'demo' ? '<button class="btn" id="b-simuler">Démo : simuler la validation</button>' : ''}</div>`;
   document.getElementById('b-rafraichir').onclick = async () => { if (store.rafraichir) await store.rafraichir(false); rendre(); };
