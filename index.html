@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/ecole-apple-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
 <div id="ouverture"><img src="icons/ecole.jpg" alt=""><div class="ouv-nom"><small>Parents d'élèves</small><b>P. et M. Curie</b></div></div>
@@ -25,6 +25,32 @@
 })();
 </script>
 <main id="app"><div class="page centre"><p>Chargement…</p></div></main>
-<script type="module" src="app.js"></script>
+<script>
+/* Mises à jour automatiques : si une version plus récente est en ligne, on vide les caches et on recharge. */
+window.VERSION_APPLI = 29;
+(function () {
+  function verifier() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!(j.version > window.VERSION_APPLI)) return;
+      try { if (sessionStorage.getItem('maj-tentee') === String(j.version)) return; sessionStorage.setItem('maj-tentee', String(j.version)); } catch (e) {}
+      var fin = function () { location.replace(location.pathname + '?v=' + j.version + location.hash); };
+      var p1 = navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (l) { return Promise.all(l.map(function (g) { return g.unregister(); })); }) : Promise.resolve();
+      var p2 = window.caches ? caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== 'pmcurie-partage'; }).map(function (x) { return caches.delete(x); })); }) : Promise.resolve();
+      Promise.all([p1, p2]).then(fin, fin);
+    }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') verifier(); });
+  window.addEventListener('pageshow', verifier);
+  verifier();
+  if ('serviceWorker' in navigator) {
+    var avait = !!navigator.serviceWorker.controller, fait = false;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
+    }).catch(function () {});
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (avait && !fait) { fait = true; location.reload(); } });
+  }
+})();
+</script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

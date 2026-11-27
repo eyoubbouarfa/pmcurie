@@ -759,6 +759,7 @@ async function pageGroupe() {
           </ol>
         </details>` : ''}` : ''}
       <div class="note">${ico('cadenas', 20)}<span>Accès par code d'invitation. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
+      <p class="petit centre">Version ${VERSION}</p>
       ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
     </div></div>${nav('groupe')}`;
   const fc = document.getElementById('f-codes');
@@ -1036,5 +1037,5 @@ function illuEcole() {
     <circle cx="318" cy="138" r="16" fill="#2FB4D6" stroke="#1F1B3D" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#1F1B3D"/></svg>`;
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const VERSION = window.VERSION_APPLI || '';
 demarrer();

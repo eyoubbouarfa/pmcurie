@@ -232,10 +232,11 @@ input.code{border-width:1.5px}
 .date-bloc b{font-size:20px;line-height:1}.date-bloc small{font-size:12px;color:var(--gris)}
 a.banniere{display:block}
 
-#ouverture{position:fixed;inset:0;z-index:999;background:#F8F6FD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:24px;transition:opacity .6s ease}
-#ouverture img{width:100%;max-width:520px;aspect-ratio:4/3;object-fit:cover;border-radius:28px;box-shadow:0 12px 34px rgba(31,27,61,.22);display:block;animation:ouv-zoom 2.4s ease-out both}
-.ouv-nom{text-align:center;color:#1F1B3D;display:flex;flex-direction:column;animation:ouv-texte .9s .3s ease-out both}
-.ouv-nom small{font-size:16px;font-weight:700;color:#D92D7A}.ouv-nom b{font-family:Fredoka,Nunito,sans-serif;font-size:36px;font-weight:600}
+#ouverture{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:24px;transition:opacity .6s ease;
+  background:radial-gradient(circle at 12% 22%,#F9B233 0,transparent 38%),radial-gradient(circle at 88% 18%,#2FB4D6 0,transparent 36%),radial-gradient(circle at 18% 85%,#D92D7A 0,transparent 40%),radial-gradient(circle at 85% 80%,#5B3FE0 0,transparent 42%),radial-gradient(circle at 50% 50%,#2F6BFF 0,transparent 60%),#1F1B3D}
+#ouverture img{width:100%;max-width:520px;aspect-ratio:4/3;object-fit:cover;border-radius:26px;border:6px solid rgba(255,255,255,.92);box-shadow:0 18px 40px rgba(0,0,0,.35);display:block;animation:ouv-zoom 2.4s ease-out both}
+.ouv-nom{text-align:center;color:#fff;display:flex;flex-direction:column;animation:ouv-texte .9s .3s ease-out both;text-shadow:0 2px 12px rgba(0,0,0,.35)}
+.ouv-nom small{font-size:16px;font-weight:800;color:#fff;opacity:.95}.ouv-nom b{font-family:Fredoka,Nunito,sans-serif;font-size:38px;font-weight:600;color:#fff}
 #ouverture.fin{opacity:0;pointer-events:none}
 @keyframes ouv-zoom{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}
 @keyframes ouv-texte{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -257,5 +258,8 @@ label.btn{display:flex;flex-direction:row;font-size:16px;color:#fff}
 .accueil-illu::after{background:linear-gradient(180deg,transparent 40%,rgba(91,63,224,.55) 75%,rgba(217,45,122,.75))}
 .tuile.forte{background:linear-gradient(135deg,#FFE6EF,#ECE6FF)}
 .tuile.forte b{background:linear-gradient(120deg,#D92D7A,#5B3FE0);-webkit-background-clip:text;background-clip:text;color:transparent}
-.ouv-nom b{background:linear-gradient(120deg,#F9B233,#D92D7A 45%,#5B3FE0);-webkit-background-clip:text;background-clip:text;color:transparent}
 a.trancher{background:linear-gradient(120deg,#5B3FE0 0%,#7A3FE0 50%,#D92D7A 100%)}
+
+.accueil-illu{margin:10px 10px 0;border-radius:26px;padding:5px;background:linear-gradient(120deg,#F9B233,#D92D7A 35%,#5B3FE0 65%,#2FB4D6)}
+.accueil-illu img{border-radius:21px}
+.accueil-illu::after{inset:5px;border-radius:21px}
