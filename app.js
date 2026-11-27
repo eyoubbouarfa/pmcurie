@@ -54,7 +54,8 @@ async function rendre() {
   if (!me) return ecranAcces();
   if (me.statut === 'attente') return ecranAttente();
   if (me.statut === 'refuse') return ecranRefus();
-  const h = (location.hash || '#sujets').slice(1);
+  const h = (location.hash || '#accueil').slice(1);
+  if (h === 'accueil') return pageAccueil();
   if (h.startsWith('sujet-')) return pageSujet(h.slice(6));
   etat.aVoter = (await store.votes()).filter((v) => new Date(v.cloture) > new Date() && !v.mes_choix.length).length;
   const pages = { sujets: pageSujets, votes: pageVotes, agenda: pageAgenda, docs: pageDocs, groupe: pageGroupe };
@@ -153,6 +154,36 @@ function ecranFin() { $app.innerHTML = `<div class="page centre">${illu('ecole',
 const vu = (id) => +(localStorage.getItem('vu-' + id) || 0);
 const marquerVu = (id) => localStorage.setItem('vu-' + id, Date.now());
 
+/* -------------------------------------------------------- accueil */
+async function pageAccueil() {
+  const [sujets, msgs, votes, evts, docs] = await Promise.all([store.sujets(), store.messages(), store.votes(), store.evenements(), store.documents()]);
+  const maintenant = new Date();
+  const aVoter = votes.filter((v) => new Date(v.cloture) > maintenant && !v.mes_choix.length);
+  const nonLus = msgs.filter((m) => new Date(m.cree).getTime() > vu(m.sujet_id) && m.auteur_id !== me.user_id).length;
+  const derniere = +(localStorage.getItem('vu-accueil') || 0);
+  const nouveauxDocs = docs.filter((d) => d.cree && new Date(d.cree).getTime() > derniere).length;
+  const debutJour = new Date(); debutJour.setHours(0, 0, 0, 0);
+  const prochains = evts.filter((e) => new Date(e.debut) >= debutJour).sort((a, b) => a.debut.localeCompare(b.debut)).slice(0, 2);
+  const heureJ = maintenant.getHours();
+  const salut = heureJ < 18 ? 'Bonjour' : 'Bonsoir';
+  const tuile = (href, icone, chiffre, libelle, fort) => `<a class="tuile ${fort ? 'forte' : ''}" href="${href}">${ico(icone, 22)}<b>${chiffre}</b><span>${libelle}</span></a>`;
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran accueil">
+    <div class="accueil-illu"><img src="icons/ecole.jpg" alt="La cour de l'école Pierre et Marie Curie, en dessin">
+      <div class="accueil-titre"><small>${esc(CONFIG.nomEcole)}</small><h1>${salut} ${esc(me.prenom)}</h1></div></div>
+    <div class="pad pile">
+      <div class="tuiles">
+        ${tuile('#votes', 'vote', aVoter.length, aVoter.length > 1 ? 'votes à faire' : 'vote à faire', aVoter.length)}
+        ${tuile('#sujets', 'sujets', nonLus, nonLus > 1 ? 'messages non lus' : 'message non lu', nonLus)}
+        ${tuile('#docs', 'docs', nouveauxDocs, nouveauxDocs > 1 ? 'nouveaux documents' : 'nouveau document', nouveauxDocs)}
+      </div>
+      <h3 class="titre-groupe">À venir</h3>
+      ${prochains.length ? prochains.map((e) => `<a class="carte prochain" href="#agenda"><span class="date-bloc"><b>${new Date(e.debut).getDate()}</b><small>${new Date(e.debut).toLocaleDateString('fr-FR', { month: 'short' })}</small></span>
+        <span class="flex1"><b>${esc(e.titre)}</b><small class="bloc">${esc(jourLong(e.debut))}</small></span></a>`).join('') : '<p class="petit">Rien de prévu pour l\'instant.</p>'}
+      <a class="btn" href="#sujets">Ouvrir les discussions</a>
+    </div></div>${nav('accueil')}`;
+  localStorage.setItem('vu-accueil', String(Date.now()));
+}
+
 async function pageSujets() {
   const [sujets, msgs, votes] = await Promise.all([store.sujets(), store.messages(), store.votes()]);
   const ouverts = votes.filter((v) => new Date(v.cloture) > new Date() && !v.mes_choix.length);
@@ -167,7 +198,7 @@ async function pageSujets() {
   const resultats = q ? msgs.filter((m) => m.texte.toLowerCase().includes(q)).slice(-30).reverse() : [];
 
   $app.innerHTML = `${bandeauDemo()}<div class="ecran">
-    <div class="banniere"><img src="icons/ecole.jpg" alt=""></div>
+    <a class="banniere" href="#accueil" aria-label="Accueil"><img src="icons/ecole.jpg" alt=""></a>
     <header class="entete"><div><div class="sous">${esc(CONFIG.nomEcole)}</div><h1>Bonjour ${esc(me.prenom)}</h1></div></header>
     <div class="pad pile">
       <label class="recherche">${ico('loupe', 18)}<input id="q" placeholder="Chercher dans tous les messages" value="${esc(etat.recherche)}" aria-label="Rechercher"></label>
@@ -544,7 +575,7 @@ async function pageAgenda() {
       const l = duJour(d); const hors = d.getMonth() !== premier.getMonth();
       const cls = [hors ? 'hors' : '', d.toDateString() === auj ? 'auj' : '', choisi && d.toDateString() === choisi.toDateString() ? 'choisi' : '', l.length ? 'evt' : ''].join(' ');
       return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
-    }).join('')}</div></div><div class="legende"><span><i style="background:#D8A48D"></i>Confirmée</span><span><i style="background:#DDBB7E"></i>Provisoire</span></div>`;
+    }).join('')}</div></div><div class="legende"><span><i style="background:#D9A3A3"></i>Confirmée</span><span><i style="background:#E6C978"></i>Provisoire</span></div>`;
     const montrer = choisi && choisi.getMonth() === premier.getMonth() ? duJour(choisi) : evts.filter((e) => { const d = new Date(e.debut); return d.getMonth() === premier.getMonth() && d.getFullYear() === premier.getFullYear(); });
     corps += `<h3 class="titre-groupe">${choisi && choisi.getMonth() === premier.getMonth() ? esc(jourLong(choisi)) : 'Ce mois-ci'}</h3>${montrer.map(carteAvecSujet).join('') || '<p class="petit">Rien ce jour-là.</p>'}`;
   }
@@ -912,15 +943,15 @@ function fermerModal() { const ouverte = document.querySelector('.modale'); docu
 
 function illuEcole() {
   return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="320" cy="52" r="26" fill="#DDBB7E"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#D6E2DA"/>
-    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2F3240" stroke-width="2.5"/>
-    <path d="M108 82 L195 38 L282 82Z" fill="#C68A72" stroke="#2F3240" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="195" cy="64" r="9" fill="#F7F4EF" stroke="#2F3240" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2F3240" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <rect x="138" y="96" width="24" height="22" rx="3" fill="#E1EAE5" stroke="#2F3240" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#E1EAE5" stroke="#2F3240" stroke-width="2"/>
-    <rect x="181" y="118" width="28" height="44" rx="3" fill="#4E6E68" stroke="#2F3240" stroke-width="2"/>
-    <rect x="166" y="97" width="58" height="18" rx="3" fill="#DDBB7E" stroke="#2F3240" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2F3240">ÉCOLE</text>
-    <circle cx="70" cy="132" r="22" fill="#9DB5A0" stroke="#2F3240" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2F3240"/>
-    <circle cx="318" cy="138" r="16" fill="#9DB5A0" stroke="#2F3240" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#2F3240"/></svg>`;
+    <circle cx="320" cy="52" r="26" fill="#E6C978"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#D5E3EC"/>
+    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2E3348" stroke-width="2.5"/>
+    <path d="M108 82 L195 38 L282 82Z" fill="#C98585" stroke="#2E3348" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="195" cy="64" r="9" fill="#F8F5EE" stroke="#2E3348" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2E3348" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="138" y="96" width="24" height="22" rx="3" fill="#DCE8F0" stroke="#2E3348" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#DCE8F0" stroke="#2E3348" stroke-width="2"/>
+    <rect x="181" y="118" width="28" height="44" rx="3" fill="#5B6587" stroke="#2E3348" stroke-width="2"/>
+    <rect x="166" y="97" width="58" height="18" rx="3" fill="#E6C978" stroke="#2E3348" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2E3348">ÉCOLE</text>
+    <circle cx="70" cy="132" r="22" fill="#A9C6D8" stroke="#2E3348" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2E3348"/>
+    <circle cx="318" cy="138" r="16" fill="#A9C6D8" stroke="#2E3348" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#2E3348"/></svg>`;
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

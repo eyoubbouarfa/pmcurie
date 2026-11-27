@@ -1,4 +1,4 @@
-:root{--sauge:#3F5E58;--fond:#F7F4EF;--encre:#2F3240;--gris:#575B68;--gris2:#666A77;--corail:#A65A40;--sarcelle:#4E6E68;--sarcelle-f:#3E5A55;--bord:#E4DED5;--blanc:#fff;--peche:#F0E3DB;--menthe:#E1EAE5;--lavande:#E7E4EE;--beurre:#F2EAD7}
+:root{--sauge:#56607F;--fond:#F8F5EE;--encre:#2E3348;--gris:#575B68;--gris2:#666A77;--corail:#A65C62;--sarcelle:#5B6587;--sarcelle-f:#474F6B;--bord:#E3DED6;--blanc:#fff;--peche:#F2DEDD;--menthe:#DCE8F0;--lavande:#E3E5EF;--beurre:#F7EBC8}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--fond);color:var(--encre);font-family:Nunito,system-ui,sans-serif;font-size:15px;-webkit-tap-highlight-color:transparent}
 #app{max-width:520px;margin:0 auto;min-height:100dvh;position:relative}
@@ -51,9 +51,9 @@ input.code{font-weight:800;letter-spacing:2px;text-transform:uppercase;border:2p
 .recherche input:focus{outline:none}
 .recherche:focus-within{outline:2px solid var(--sarcelle)}
 .trancher{display:flex;gap:12px;align-items:center;padding:14px;border-radius:18px;background:var(--sauge);color:#fff;text-decoration:none}
-.trancher-ico{width:44px;height:44px;border-radius:12px;background:#DDBB7E;color:var(--encre);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.trancher-ico{width:44px;height:44px;border-radius:12px;background:#E6C978;color:var(--encre);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .trancher-txt{flex:1;display:flex;flex-direction:column;gap:2px}
-.trancher-txt small{font-size:11px;font-weight:800;color:#DDBB7E;letter-spacing:.5px}
+.trancher-txt small{font-size:11px;font-weight:800;color:#E6C978;letter-spacing:.5px}
 .trancher-n{font-size:13px;font-weight:800}
 .ligne-titre{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
 .grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -196,8 +196,8 @@ select{appearance:auto}
 .case.choisi{outline:2px solid var(--corail)}
 .pastilles{display:flex;gap:3px;align-items:center;min-height:9px}
 .pastilles i{width:9px;height:9px;border-radius:5px;border:1.5px solid var(--encre)}
-.pastilles i.c{background:#D8A48D}
-.pastilles i.p{background:#DDBB7E}
+.pastilles i.c{background:#D9A3A3}
+.pastilles i.p{background:#E6C978}
 .pastilles b{font-size:10px;line-height:1}
 .legende{display:flex;gap:14px;font-size:12px;color:var(--gris);align-items:center}
 .legende i{display:inline-block;width:10px;height:10px;border-radius:5px;border:1.5px solid var(--encre);margin-right:5px;vertical-align:-1px}
@@ -217,3 +217,17 @@ body{letter-spacing:.1px}
 .rond{border-width:1.5px}
 input.code{border-width:1.5px}
 .btn.pointille{border-width:1.5px}
+
+.accueil-illu{position:relative;height:38vh;min-height:240px;max-height:380px;overflow:hidden;border-radius:0 0 28px 28px}
+.accueil-illu img{width:100%;height:100%;object-fit:cover;object-position:center 40%;display:block}
+.accueil-illu::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(46,51,72,.72))}
+.accueil-titre{position:absolute;left:20px;right:20px;bottom:18px;z-index:1;color:#fff}
+.accueil-titre small{font-weight:700;opacity:.9;font-size:14px}.accueil-titre h1{margin:2px 0 0;font-size:30px;color:#fff}
+.tuiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tuile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--blanc);border:1.5px solid var(--bord);border-radius:18px;padding:12px;text-decoration:none;color:var(--encre)}
+.tuile b{font-size:26px;line-height:1.1}.tuile span{font-size:12.5px;color:var(--gris);line-height:1.2}
+.tuile.forte{background:var(--peche);border-color:transparent}.tuile.forte b{color:var(--corail)}
+.prochain{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--encre)}
+.date-bloc{display:flex;flex-direction:column;align-items:center;justify-content:center;width:52px;height:52px;border-radius:14px;background:var(--menthe);flex:none}
+.date-bloc b{font-size:20px;line-height:1}.date-bloc small{font-size:12px;color:var(--gris)}
+a.banniere{display:block}

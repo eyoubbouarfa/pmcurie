@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="110" fill="#F0E3DB"/>
-  <circle cx="400" cy="110" r="44" fill="#DDBB7E"/>
-  <path d="M0 410 Q120 360 256 390 T512 370 V512 H0Z" fill="#D6E2DA"/>
-  <rect x="116" y="210" width="280" height="180" rx="12" fill="#fff" stroke="#2F3240" stroke-width="10"/>
-  <path d="M90 218 L256 100 L422 218Z" fill="#C68A72" stroke="#2F3240" stroke-width="10" stroke-linejoin="round"/>
-  <circle cx="256" cy="176" r="20" fill="#F7F4EF" stroke="#2F3240" stroke-width="8"/>
-  <rect x="136" y="232" width="240" height="70" rx="10" fill="#DDBB7E" stroke="#2F3240" stroke-width="8"/>
-  <text x="256" y="284" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold" font-size="54" letter-spacing="3" fill="#2F3240">ÉCOLE</text>
-  <rect x="226" y="318" width="60" height="72" rx="6" fill="#4E6E68" stroke="#2F3240" stroke-width="8"/>
+  <rect width="512" height="512" rx="110" fill="#F2DEDD"/>
+  <circle cx="400" cy="110" r="44" fill="#E6C978"/>
+  <path d="M0 410 Q120 360 256 390 T512 370 V512 H0Z" fill="#D5E3EC"/>
+  <rect x="116" y="210" width="280" height="180" rx="12" fill="#fff" stroke="#2E3348" stroke-width="10"/>
+  <path d="M90 218 L256 100 L422 218Z" fill="#C98585" stroke="#2E3348" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="256" cy="176" r="20" fill="#F8F5EE" stroke="#2E3348" stroke-width="8"/>
+  <rect x="136" y="232" width="240" height="70" rx="10" fill="#E6C978" stroke="#2E3348" stroke-width="8"/>
+  <text x="256" y="284" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold" font-size="54" letter-spacing="3" fill="#2E3348">ÉCOLE</text>
+  <rect x="226" y="318" width="60" height="72" rx="6" fill="#5B6587" stroke="#2E3348" stroke-width="8"/>
 </svg>
