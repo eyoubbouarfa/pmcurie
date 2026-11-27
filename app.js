@@ -84,7 +84,7 @@ function ecranAcces() {
         <p class="erreur" id="err"></p>
         <button class="btn">Demander l'accès</button>
       </form>
-      <div class="note">${ico('cadenas', 20)}<span>Un délégué valide chaque demande. Tout est effacé le 31 décembre 2027.</span></div>
+      <div class="note">${ico('cadenas', 20)}<span>Accès réservé aux parents qui ont le code. Tout est effacé le 31 décembre 2027.</span></div>
       ${store.mode === 'demo' ? `<p class="petit">Démo : code <b>${esc(CONFIG.codeDemo)}</b> (parent) ou <b>${esc(CONFIG.codeAdminDemo)}</b> (délégué).</p>` : ''}
     </div></div>`;
   document.getElementById('f-acces').onsubmit = async (ev) => {
@@ -698,14 +698,14 @@ async function pageGroupe() {
           <ol>
             <li>Il contient les sujets, votes, dates et documents de septembre à novembre. On peut le relancer sans créer de doublon.</li>
           </ol>
-          <b>Valider les parents</b>
+          <b>Les parents</b>
           <ol>
-            <li>Chaque demande arrive en haut de cet onglet, dans « Demandes à valider », avec les enfants, leur niveau et leur enseignant.</li>
-            <li>Vérifie que c'est bien un parent de l'école, puis touche « Valider » ou « Refuser ».</li>
-            <li>Le code parents se partage librement ; le code délégué ne se donne qu'aux délégués.</li>
+            <li>Un parent qui entre le bon code arrive directement dans le groupe.</li>
+            <li>Si quelqu'un ne devrait pas être là, touche « Retirer » à côté de son nom. Change aussi le code parents ci-dessus si besoin.</li>
+            <li>Le code délégué ne se donne qu'aux délégués.</li>
           </ol>
         </details>` : ''}` : ''}
-      <div class="note">${ico('cadenas', 20)}<span>Accès sur invitation, validé par un délégué. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
+      <div class="note">${ico('cadenas', 20)}<span>Accès par code d'invitation. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
       ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
     </div></div>${nav('groupe')}`;
   const fc = document.getElementById('f-codes');
