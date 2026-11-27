@@ -289,6 +289,8 @@ function modalSujet(sujet) {
 
 /* ---------------------------------------------------------- un sujet */
 async function pageSujet(id) {
+  // Sujet tout juste créé (ouvert depuis une notification) : on recharge les données avant de conclure qu'il n'existe pas
+  if (!(await store.sujets()).some((x) => x.id === id) && store.rafraichir) await store.rafraichir(false);
   const [sujets, msgs, votes, docs, evts] = await Promise.all([store.sujets(), store.messages(id), store.votes(id), store.documents(id), store.evenements()]);
   const s = sujets.find((x) => x.id === id);
   if (!s) { location.hash = '#sujets'; return; }
