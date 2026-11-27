@@ -30,7 +30,17 @@ async function demarrer() {
     $app.innerHTML = `<div class="page centre"><h1>Connexion impossible</h1><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
     return;
   }
-  store.onChange(() => rendre());
+  store.onChange(() => {
+    // Ne jamais effacer ce que la personne est en train de saisir
+    if (document.getElementById('f-acces')) return;
+    const a = document.activeElement;
+    if (document.querySelector('.modale') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value)) { etat.aRendre = true; return; }
+    rendre();
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (etat.aRendre && !document.querySelector('.modale') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { etat.aRendre = false; rendre(); }
+  }, 300));
   window.addEventListener('hashchange', () => { etat.onglet = 'discussion'; rendre(); });
   rendre();
 }
@@ -680,7 +690,7 @@ function toast(t) {
   const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t;
   document.body.appendChild(d); setTimeout(() => d.remove(), 3000);
 }
-function fermerModal() { document.querySelectorAll('.modale').forEach((m) => m.remove()); }
+function fermerModal() { const ouverte = document.querySelector('.modale'); document.querySelectorAll('.modale').forEach((m) => m.remove()); if (ouverte && etat.aRendre) { etat.aRendre = false; setTimeout(rendre, 0); } }
 
 function illuEcole() {
   return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -690,6 +700,7 @@ function illuEcole() {
     <circle cx="195" cy="64" r="9" fill="#FFF7EE" stroke="#1E2340" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#1E2340" stroke-width="2" fill="none" stroke-linecap="round"/>
     <rect x="138" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/>
     <rect x="181" y="118" width="28" height="44" rx="3" fill="#1C7C7D" stroke="#1E2340" stroke-width="2"/>
+    <rect x="166" y="97" width="58" height="18" rx="3" fill="#FFC94A" stroke="#1E2340" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#1E2340">ÉCOLE</text>
     <circle cx="70" cy="132" r="22" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#1E2340"/>
     <circle cx="318" cy="138" r="16" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#1E2340"/></svg>`;
 }

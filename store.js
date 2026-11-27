@@ -123,9 +123,11 @@ class ApiStore {
         this.c = moi.statut === 'valide' ? await this.api('GET', '/tout') : { moi };
       } catch (e) { if (!this.c && this.jeton) throw e; }
     }
-    if (prevenir) this.listeners.forEach((f) => f());
+    const empreinte = JSON.stringify(this.c);
+    if (prevenir && empreinte !== this._empreinte) this.listeners.forEach((f) => f());
+    this._empreinte = empreinte;
   }
-  async _apres(p) { const r = await p; await this.rafraichir(); return r; }
+  async _apres(p) { const r = await p; this._empreinte = null; await this.rafraichir(); return r; }
   onChange(f) { this.listeners.add(f); }
 
   async me() { return this.c?.moi || null; }
