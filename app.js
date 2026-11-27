@@ -1,0 +1,693 @@
+import { creerStore, blobVersDataUrl } from './store.js';
+import { CONFIG } from './config.js';
+import { COULEURS, ILLU_CLES, illu, esc, jour, heure, jourLong, quand, detecterDates } from './util.js';
+
+const $app = document.getElementById('app');
+let store, me;
+const etat = { vueMembres: 'parent', onglet: 'discussion', filtreDocs: 'tous', recherche: '', suggestion: null };
+
+/* ---------------------------------------------------------- icônes */
+const I = {
+  sujets: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+  agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  docs: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+  groupe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 4.5 5"/>',
+  retour: '<path d="M15 18l-6-6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', envoyer: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  epingle: '<path d="M12 17v5M5 17h14l-2-4V4H7v9z"/>', vote: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+  lien: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+  photo: '<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l2-3h4l2 3"/>',
+  loupe: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', etoile: '<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/>',
+  cadenas: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', crayon: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  telecharger: '<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>', fermer: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const ico = (k, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+
+/* ---------------------------------------------------------- démarrage */
+async function demarrer() {
+  try {
+    store = await creerStore();
+  } catch (e) {
+    $app.innerHTML = `<div class="page centre"><h1>Connexion impossible</h1><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
+    return;
+  }
+  store.onChange(() => rendre());
+  window.addEventListener('hashchange', () => { etat.onglet = 'discussion'; rendre(); });
+  rendre();
+}
+
+function finAtteinte() { return new Date() >= new Date(CONFIG.finAppli + 'T23:59:59'); }
+
+async function rendre() {
+  me = await store.me();
+  if (finAtteinte()) return ecranFin();
+  if (!me) return ecranAcces();
+  if (me.statut === 'attente') return ecranAttente();
+  if (me.statut === 'refuse') return ecranRefus();
+  const h = (location.hash || '#sujets').slice(1);
+  if (h.startsWith('sujet-')) return pageSujet(h.slice(6));
+  const pages = { sujets: pageSujets, agenda: pageAgenda, docs: pageDocs, groupe: pageGroupe };
+  await (pages[h] || pageSujets)();
+}
+
+const nav = (actif) => `<nav class="nav">
+  ${[['sujets', 'Sujets'], ['agenda', 'Agenda'], ['docs', 'Documents'], ['groupe', 'Groupe']].map(([k, l]) =>
+    `<a href="#${k}" class="${actif === k ? 'actif' : ''}">${ico(k)}<span>${l}</span></a>`).join('')}
+</nav>`;
+const bandeauDemo = () => store.mode === 'demo' ? `<div class="demo">Mode démo : les données restent sur ce téléphone</div>` : '';
+
+/* ---------------------------------------------------------- accès */
+function ecranAcces() {
+  $app.innerHTML = `<div class="acces">
+    <div class="acces-illu">${illuEcole()}</div>
+    <div class="pad">
+      <h1 class="marque">${esc(CONFIG.nomEcole)}</h1>
+      <p class="sous">Le groupe des parents d'élèves, maternelle et élémentaire</p>
+      <form id="f-acces" class="pile">
+        <label>Code d'invitation<input name="code" required autocomplete="off" autocapitalize="characters" class="code" placeholder="Donné par un délégué"></label>
+        <label>Ton prénom<input name="prenom" required maxlength="40" placeholder="Prénom"></label>
+        <fieldset class="pile"><legend>Tes enfants à l'école</legend><div id="enfants" class="pile"></div>
+          <button type="button" class="lien-btn" id="add-enfant">+ Ajouter un autre enfant</button></fieldset>
+        <p class="erreur" id="err"></p>
+        <button class="btn">Demander l'accès</button>
+      </form>
+      <div class="note">${ico('cadenas', 20)}<span>Emmanuelle valide chaque demande. Tout est effacé le 31 décembre 2027.</span></div>
+      ${store.mode === 'demo' ? `<p class="petit">Démo : code <b>${esc(CONFIG.codeDemo)}</b> (parent) ou <b>${esc(CONFIG.codeAdminDemo)}</b> (délégué).</p>` : ''}
+    </div></div>`;
+  document.getElementById('f-acces').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    try { await store.demanderAcces(f.get('code'), f.get('prenom').trim(), lireEnfants(ev.target)); rendre(); }
+    catch (e) { document.getElementById('err').textContent = e.message; }
+  };
+  brancherEnfants([{}]);
+}
+
+/* ---------------------------------------------------------- enfants */
+const NIVEAUX = { 'Maternelle': ['TPS', 'PS', 'MS', 'GS'], 'Élémentaire': ['CP', 'CE1', 'CE2', 'CM1', 'CM2'] };
+const ecoleDe = (niveau) => (NIVEAUX['Maternelle'].includes(niveau) ? 'Maternelle' : 'Élémentaire');
+const listeEnfants = (m) => (Array.isArray(m.enfants) ? m.enfants : []);
+const resumeEnfant = (e) => [e.prenom, e.niveau, e.enseignant].filter(Boolean).join(' · ');
+
+function blocEnfant(e = {}, n = 1, enseignants = []) {
+  return `<div class="enfant carte pile">
+    <div class="rangee"><b class="flex1">Enfant ${n}</b>${n > 1 ? '<button type="button" class="lien-btn rouge" data-suppr-enfant>Retirer</button>' : ''}</div>
+    <label>Prénom<input name="e_prenom" required maxlength="30" value="${esc(e.prenom || '')}"></label>
+    <label>Niveau<select name="e_niveau" required><option value="">Choisir</option>${Object.entries(NIVEAUX).map(([ecole, l]) =>
+      `<optgroup label="${ecole}">${l.map((x) => `<option ${x === e.niveau ? 'selected' : ''}>${x}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Maîtresse ou maître<input name="e_enseignant" required maxlength="40" list="liste-enseignants" placeholder="Mme ou M. …" value="${esc(e.enseignant || '')}"></label>
+  </div>`;
+}
+function brancherEnfants(enfants, enseignants = []) {
+  const box = document.getElementById('enfants');
+  const dessiner = (liste) => {
+    box.innerHTML = liste.map((e, i) => blocEnfant(e, i + 1)).join('') +
+      `<datalist id="liste-enseignants">${enseignants.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+    box.querySelectorAll('[data-suppr-enfant]').forEach((b, i) => b.onclick = () => { const l = lireEnfants(box); l.splice(i + 1, 1); dessiner(l); });
+  };
+  dessiner(enfants.length ? enfants : [{}]);
+  document.getElementById('add-enfant').onclick = () => { const l = lireEnfants(box); if (l.length < 6) dessiner([...l, {}]); };
+}
+function lireEnfants(racine) {
+  return [...racine.querySelectorAll('.enfant')].map((b) => {
+    const niveau = b.querySelector('[name=e_niveau]').value;
+    return { prenom: b.querySelector('[name=e_prenom]').value.trim(), niveau, ecole: niveau ? ecoleDe(niveau) : '', enseignant: b.querySelector('[name=e_enseignant]').value.trim() };
+  });
+}
+async function modalMesEnfants() {
+  const membres = await store.membres();
+  const enseignants = [...new Set(membres.flatMap((m) => listeEnfants(m).map((e) => e.enseignant)).filter(Boolean))].sort();
+  ouvrirModal(`<h2>Mes enfants</h2><form id="f-enfants" class="pile"><div id="enfants" class="pile"></div>
+    <button type="button" class="lien-btn" id="add-enfant">+ Ajouter un autre enfant</button><button class="btn">Enregistrer</button></form>`);
+  brancherEnfants(listeEnfants(me), enseignants);
+  document.getElementById('f-enfants').onsubmit = async (ev) => { ev.preventDefault(); await store.majMesEnfants(lireEnfants(ev.target)); fermerModal(); toast('Enfants mis à jour.'); };
+}
+function ecranAttente() {
+  $app.innerHTML = `<div class="page centre">${illu('groupe', 140, 112)}<h1>Demande envoyée</h1>
+    <p>Emmanuelle doit valider ton accès. Tu peux fermer l'appli : elle s'ouvrira normalement une fois validée.</p>
+    <button class="btn secondaire" id="b-rafraichir">Vérifier</button>
+    ${store.mode === 'demo' ? '<button class="btn" id="b-simuler">Démo : simuler la validation</button>' : ''}</div>`;
+  document.getElementById('b-rafraichir').onclick = async () => { if (store.rafraichir) await store.rafraichir(false); rendre(); };
+  const s = document.getElementById('b-simuler'); if (s) s.onclick = () => store.validerMoiDemo();
+}
+function ecranRefus() { $app.innerHTML = `<div class="page centre"><h1>Accès refusé</h1><p>Contacte un délégué si c'est une erreur.</p></div>`; }
+function ecranFin() { $app.innerHTML = `<div class="page centre">${illu('ecole', 140, 112)}<h1>Fin de l'appli</h1><p>Comme prévu, le groupe a fermé le 31 décembre 2027 et toutes les données ont été effacées.</p></div>`; }
+
+/* ---------------------------------------------------------- sujets */
+const vu = (id) => +(localStorage.getItem('vu-' + id) || 0);
+const marquerVu = (id) => localStorage.setItem('vu-' + id, Date.now());
+
+async function pageSujets() {
+  const [sujets, msgs, votes] = await Promise.all([store.sujets(), store.messages(), store.votes()]);
+  const ouverts = votes.filter((v) => new Date(v.cloture) > new Date() && !v.mes_choix.length);
+  const q = etat.recherche.trim().toLowerCase();
+  const stats = sujets.map((s) => {
+    const m = msgs.filter((x) => x.sujet_id === s.id);
+    const dernier = m[m.length - 1];
+    const nonLus = m.filter((x) => new Date(x.cree).getTime() > vu(s.id) && x.auteur_id !== me.user_id).length;
+    return { s, dernier, nonLus, actif: dernier ? dernier.cree : s.cree };
+  }).sort((a, b) => b.actif.localeCompare(a.actif));
+  const proposerNotif = store.mode === 'enligne' && (await store.notificationsActives().catch(() => null)) === false && !localStorage.getItem('notif-plus-tard');
+  const resultats = q ? msgs.filter((m) => m.texte.toLowerCase().includes(q)).slice(-30).reverse() : [];
+
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <header class="entete"><div><div class="sous">${esc(CONFIG.nomEcole)}</div><h1>Bonjour ${esc(me.prenom)}</h1></div></header>
+    <div class="pad pile">
+      <label class="recherche">${ico('loupe', 18)}<input id="q" placeholder="Chercher dans tous les messages" value="${esc(etat.recherche)}" aria-label="Rechercher"></label>
+      ${q ? `<div class="pile">${resultats.length ? resultats.map((m) => {
+        const s = sujets.find((x) => x.id === m.sujet_id);
+        return `<a class="resultat" href="#sujet-${m.sujet_id}"><b>${esc(s?.titre)}</b><span>${esc(m.auteur_nom)} · ${jour(m.cree)}</span><p>${esc(m.texte)}</p></a>`;
+      }).join('') : '<p class="petit">Aucun message trouvé.</p>'}</div>` : `
+      ${proposerNotif ? `<div class="carte pile notif-pub"><b>Active les notifications</b><small class="bloc">Pour être prévenu d'un message, d'un vote ou d'une date, comme sur WhatsApp.</small>
+        <div class="rangee"><a class="btn petit-btn" href="#groupe">Activer</a><button class="btn secondaire petit-btn" id="b-plus-tard">Plus tard</button></div></div>` : ''}
+      ${ouverts.map((v) => `<a class="trancher" href="#sujet-${v.sujet_id}">
+        <span class="trancher-ico">${ico('vote', 24)}</span>
+        <span class="trancher-txt"><small>À TRANCHER · CLÔTURE ${esc(jour(v.cloture).toUpperCase())}</small><b>${esc(v.question)}</b></span>
+        <span class="trancher-n">${v.comptes.reduce((a, b) => a + b, 0)} votes</span></a>`).join('')}
+      <div class="ligne-titre"><h2>Sujets</h2><span class="petit">Les plus actifs</span></div>
+      <div class="grille">${stats.map(({ s, dernier, nonLus }) => `
+        <a class="carte-sujet" href="#sujet-${s.id}" style="background:${COULEURS[s.couleur] || COULEURS.peche}">
+          ${nonLus ? `<span class="pastille">${nonLus}</span>` : ''}
+          ${illu(s.illu)}
+          <b>${esc(s.titre)}</b>
+          <small>${dernier ? `${esc(dernier.auteur_nom)} · ${quand(dernier.cree)}` : 'Aucun message'}</small>
+        </a>`).join('')}</div>
+      <button class="btn pointille" id="b-sujet">+ Nouveau sujet</button>`}
+    </div></div>${nav('sujets')}`;
+  const qi = document.getElementById('q');
+  qi.oninput = () => { etat.recherche = qi.value; const pos = qi.selectionStart; pageSujets().then(() => { const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); }); };
+  const b = document.getElementById('b-sujet'); if (b) b.onclick = () => modalSujet();
+  const pt = document.getElementById('b-plus-tard'); if (pt) pt.onclick = () => { localStorage.setItem('notif-plus-tard', '1'); pageSujets(); };
+}
+
+function modalSujet(sujet) {
+  const s = sujet || { titre: '', illu: 'doc', couleur: 'peche' };
+  ouvrirModal(`<h2>${sujet ? 'Modifier le sujet' : 'Nouveau sujet'}</h2>
+    <form id="f-sujet" class="pile">
+      <label>Titre<input name="titre" required maxlength="50" value="${esc(s.titre)}"></label>
+      <fieldset><legend>Illustration</legend><div class="choix-illu">${ILLU_CLES.map((k) =>
+        `<label><input type="radio" name="illu" value="${k}" ${k === s.illu ? 'checked' : ''}>${illu(k, 56, 45)}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Couleur</legend><div class="choix-couleur">${Object.entries(COULEURS).map(([k, c]) =>
+        `<label><input type="radio" name="couleur" value="${k}" ${k === s.couleur ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></fieldset>
+      <button class="btn">${sujet ? 'Enregistrer' : 'Créer'}</button>
+    </form>`);
+  document.getElementById('f-sujet').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    if (sujet) await store.majSujet(sujet.id, f); else { const n = await store.creerSujet(f); location.hash = '#sujet-' + n.id; }
+    fermerModal();
+  };
+}
+
+/* ---------------------------------------------------------- un sujet */
+async function pageSujet(id) {
+  const [sujets, msgs, votes, docs, evts] = await Promise.all([store.sujets(), store.messages(id), store.votes(id), store.documents(id), store.evenements()]);
+  const s = sujets.find((x) => x.id === id);
+  if (!s) { location.hash = '#sujets'; return; }
+  marquerVu(id);
+  const mesEvts = evts.filter((e) => e.sujet_id === id);
+  const admin = me.role === 'admin';
+  const fil = [...msgs.map((m) => ({ t: 'm', d: m.cree, m })), ...votes.map((v) => ({ t: 'v', d: v.cree, v }))].sort((a, b) => a.d.localeCompare(b.d));
+  let corps = '';
+  if (etat.onglet === 'discussion') {
+    let jourPrec = '';
+    corps = fil.map((x) => {
+      const j = new Date(x.d).toDateString();
+      const sep = j !== jourPrec ? `<div class="sep-jour">${esc(jourLong(x.d))}</div>` : '';
+      jourPrec = j;
+      return sep + (x.t === 'm' ? bulle(x.m) : carteVote(x.v));
+    }).join('') || '<p class="petit centre">Pas encore de message. Lance la discussion.</p>';
+    if (etat.suggestion && etat.suggestion.sujet === id) {
+      const sg = etat.suggestion;
+      corps += `<div class="suggestion">${ico('etoile', 18)}<div><b>Date repérée : ${esc(jourLong(sg.date))}${sg.avecHeure ? ' à ' + heure(sg.date) : ''}</b>
+        <div class="rangee"><button class="btn petit-btn" data-act="sugg-ok">Ajouter à l'agenda</button><button class="btn secondaire petit-btn" data-act="sugg-non">Ignorer</button></div></div></div>`;
+    }
+  } else if (etat.onglet === 'docs') {
+    corps = docs.length ? listeDocs(docs) : '<p class="petit centre">Aucun document dans ce sujet.</p>';
+  } else {
+    corps = mesEvts.length ? mesEvts.map(carteEvt).join('') : '<p class="petit centre">Aucune date pour ce sujet.</p>';
+  }
+
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran sujet">
+    <header class="entete-sujet" style="background:${COULEURS[s.couleur] || COULEURS.peche}">
+      <div class="rangee">
+        <a href="#sujets" class="rond" aria-label="Retour aux sujets">${ico('retour', 20)}</a>
+        <div class="flex1"><h1>${esc(s.titre)}</h1><small>${msgs.length} messages · ${docs.length} docs</small></div>
+        ${admin ? `<button class="rond" data-act="edit-sujet" aria-label="Modifier le sujet">${ico('crayon', 18)}</button>` : ''}
+        ${illu(s.illu, 56, 45)}
+      </div>
+      <div class="onglets" role="tablist">
+        ${[['discussion', 'Discussion'], ['docs', `Docs (${docs.length})`], ['dates', `Dates (${mesEvts.length})`]].map(([k, l]) =>
+          `<button role="tab" data-onglet="${k}" class="${etat.onglet === k ? 'actif' : ''}">${l}</button>`).join('')}
+      </div>
+    </header>
+    <div class="fil" id="fil">
+      ${s.a_retenir || admin ? `<div class="retenir">${ico('epingle', 18)}<div class="flex1"><b>À retenir :</b> ${esc(s.a_retenir || 'Rien pour le moment.')}</div>
+        ${admin ? `<button class="lien-btn" data-act="edit-retenir">Modifier</button>` : ''}</div>` : ''}
+      ${corps}
+    </div>
+    ${etat.onglet === 'discussion' ? `<form class="saisie" id="f-msg">
+      <button type="button" class="rond" data-act="menu-plus" aria-label="Ajouter un vote, un document ou une date">${ico('plus', 20)}</button>
+      <label class="masque" for="msg">Message</label>
+      <textarea id="msg" rows="1" placeholder="Écrire un message"></textarea>
+      <button class="rond plein" aria-label="Envoyer">${ico('envoyer', 20)}</button>
+    </form>` : `<div class="saisie"><button class="btn flex1" data-act="${etat.onglet === 'docs' ? 'ajout-doc' : 'ajout-evt'}">${etat.onglet === 'docs' ? '+ Ajouter un document' : '+ Ajouter une date'}</button></div>`}
+  </div>`;
+
+  const fl = document.getElementById('fil'); if (etat.onglet === 'discussion') fl.scrollTop = fl.scrollHeight;
+  $app.querySelectorAll('[data-onglet]').forEach((b) => b.onclick = () => { etat.onglet = b.dataset.onglet; pageSujet(id); });
+  const ta = document.getElementById('msg');
+  if (ta) {
+    ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; };
+    document.getElementById('f-msg').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const t = ta.value.trim(); if (!t) return;
+      ta.value = '';
+      const dates = detecterDates(t);
+      etat.suggestion = dates.length ? { sujet: id, ...dates[0], titre: s.titre } : null;
+      await store.envoyer(id, t);
+    };
+  }
+  brancherActions(id, s, votes, docs);
+}
+
+function bulle(m) {
+  const moi = m.auteur_id && m.auteur_id === me.user_id;
+  const init = (m.auteur_nom || '?').trim()[0].toUpperCase();
+  return `<div class="msg ${moi ? 'moi' : ''}">
+    ${moi ? '' : `<span class="avatar" style="background:${couleurNom(m.auteur_nom)}">${esc(init)}</span>`}
+    <div class="bulle">${moi ? '' : `<div class="auteur">${esc(m.auteur_nom)}</div>`}${lienifier(esc(m.texte))}<span class="heure">${heure(m.cree)}</span></div></div>`;
+}
+const couleurNom = (n) => Object.values(COULEURS)[[...(n || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+const lienifier = (t) => t.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+
+function carteVote(v) {
+  const ouvert = new Date(v.cloture) > new Date();
+  const total = v.comptes.reduce((a, b) => a + b, 0);
+  const max = Math.max(...v.comptes);
+  return `<div class="vote" data-vote="${v.id}">
+    <div class="vote-tete"><small>${ouvert ? `VOTE · CLÔTURE ${esc(jour(v.cloture).toUpperCase())} ${heure(v.cloture)}` : 'VOTE CLOS'}</small><small>${v.sans_comptes ? '' : total + ' votes'}</small></div>
+    <b>${esc(v.question)}</b>
+    ${v.options.map((o, i) => {
+      const pct = total ? Math.round(v.comptes[i] / total * 100) : 0;
+      const choisi = v.mes_choix.includes(i);
+      const gagnant = !ouvert && total && v.comptes[i] === max;
+      return `<button class="option ${choisi ? 'choisi' : ''} ${gagnant ? 'gagnant' : ''}" data-opt="${i}" ${ouvert ? '' : 'disabled'}>
+        <span class="option-l"><span>${esc(o)}</span><span>${v.sans_comptes ? '' : `${v.comptes[i]} · ${pct}%`}</span></span>
+        ${v.sans_comptes ? '' : `<span class="barre"><span style="width:${pct}%"></span></span>`}</button>`;
+    }).join('')}
+    ${v.resultat ? `<div class="resultat-vote">${esc(v.resultat)}</div>` : ''}
+    ${ouvert ? `<small class="petit">${v.multiple ? 'Plusieurs choix possibles.' : 'Un seul choix.'} Par ${esc(v.auteur_nom)}</small>` : ''}
+  </div>`;
+}
+
+function carteEvt(e) {
+  const passe = new Date(e.debut) < new Date();
+  return `<div class="evt ${passe ? 'passe' : ''} ${e.statut === 'provisoire' ? 'provisoire' : ''}">
+    <div class="evt-date"><small>${esc(jour(e.debut).split(' ')[0].toUpperCase())}</small><b>${new Date(e.debut).getDate()}</b><small>${esc(new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(e.debut)))}</small></div>
+    <div class="evt-corps"><b>${esc(e.titre)}</b><span>${heure(e.debut)}${e.lieu ? ' · ' + esc(e.lieu) : ''}</span>
+      <div class="etiquettes">${e.statut === 'provisoire' ? '<span class="etiq jaune">Provisoire</span>' : ''}${e.source ? `<span class="etiq">${esc(e.source)}</span>` : ''}</div>
+      <div class="rangee">
+        ${e.statut === 'provisoire' ? `<button class="lien-btn" data-act="evt-confirmer" data-id="${e.id}">Confirmer</button>` : ''}
+        <button class="lien-btn" data-act="evt-ics" data-id="${e.id}">Ajouter à mon calendrier</button>
+        <button class="lien-btn rouge" data-act="evt-suppr" data-id="${e.id}">Supprimer</button>
+      </div></div></div>`;
+}
+
+/* ---------------------------------------------------------- documents */
+function grouperFamilles(docs) {
+  const f = {};
+  docs.filter((d) => d.type !== 'archive').forEach((d) => (f[d.famille] = f[d.famille] || []).push(d));
+  return Object.values(f).map((l) => l.sort((a, b) => b.version - a.version));
+}
+function listeDocs(docs) {
+  return grouperFamilles(docs).map((versions) => {
+    const d = versions[0];
+    const ico2 = d.type === 'lien' ? 'lien' : d.type === 'texte' ? 'docs' : (d.mime || '').startsWith('image') ? 'photo' : 'docs';
+    if (d.type === 'a_rapatrier') return `<div class="doc rapatrier"><span class="doc-ico">${ico('telecharger', 24)}</span><div class="flex1"><b>${esc(d.titre)}</b><small>À rapatrier depuis WhatsApp · ${esc(d.texte)}</small>
+      <button class="lien-btn" data-act="rapatrier" data-famille="${esc(d.famille)}" data-sujet="${d.sujet_id}" data-titre="${esc(d.titre)}" data-id="${d.id}">Ajouter le fichier</button></div></div>`;
+    return `<div class="doc"><span class="doc-ico">${ico(ico2, 24)}</span><div class="flex1">
+      <button class="doc-titre" data-act="ouvrir-doc" data-id="${d.id}">${esc(d.titre)}</button>
+      <small>${d.type === 'lien' ? 'Lien' : d.type === 'texte' ? 'Texte' : esc(d.nom_fichier || 'Fichier')} · ${esc(d.auteur_nom || '')}</small>
+      ${versions.length > 1 ? `<span class="etiq verte">Version ${d.version} · ${versions.length - 1} ancienne${versions.length > 2 ? 's' : ''}</span>
+        <details><summary>Versions précédentes</summary>${versions.slice(1).map((v) => `<button class="lien-btn" data-act="ouvrir-doc" data-id="${v.id}">${esc(v.titre)} (v${v.version})</button>`).join('')}</details>` : ''}
+      <button class="lien-btn" data-act="nouvelle-version" data-famille="${esc(d.famille)}" data-sujet="${d.sujet_id}" data-titre="${esc(d.titre)}">+ Nouvelle version</button>
+    </div></div>`;
+  }).join('');
+}
+
+async function pageDocs() {
+  const [docs, sujets] = await Promise.all([store.documents(), store.sujets()]);
+  const q = etat.recherche.trim().toLowerCase();
+  const filtres = { tous: () => true, fichiers: (d) => d.type === 'fichier', textes: (d) => d.type === 'texte', liens: (d) => d.type === 'lien', rapatrier: (d) => d.type === 'a_rapatrier' };
+  const liste = docs.filter(filtres[etat.filtreDocs]).filter((d) => !q || (d.titre + ' ' + d.texte).toLowerCase().includes(q));
+  const parSujet = sujets.map((s) => ({ s, l: liste.filter((d) => d.sujet_id === s.id) })).filter((x) => x.l.length);
+  const nbRap = docs.filter((d) => d.type === 'a_rapatrier').length;
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <header class="entete"><h1>Documents</h1></header>
+    <div class="pad pile">
+      <label class="recherche">${ico('loupe', 18)}<input id="qd" placeholder="Chercher, même dans le texte des documents" value="${esc(etat.recherche)}" aria-label="Rechercher"></label>
+      <div class="puces">${[['tous', 'Tous'], ['fichiers', 'Fichiers'], ['textes', 'Textes'], ['liens', 'Liens'], ['rapatrier', `À rapatrier (${nbRap})`]].map(([k, l]) =>
+        `<button class="puce ${etat.filtreDocs === k ? 'actif' : ''}" data-filtre="${k}">${l}</button>`).join('')}</div>
+      ${parSujet.map(({ s, l }) => `<h3 class="titre-groupe">${esc(s.titre)}</h3>${listeDocs(l)}`).join('') || '<p class="petit">Aucun document.</p>'}
+      <button class="btn" data-act="ajout-doc">+ Ajouter un document</button>
+    </div></div>${nav('docs')}`;
+  const qd = document.getElementById('qd');
+  qd.oninput = () => { etat.recherche = qd.value; const p = qd.selectionStart; pageDocs().then(() => { const n = document.getElementById('qd'); n.focus(); n.setSelectionRange(p, p); }); };
+  $app.querySelectorAll('[data-filtre]').forEach((b) => b.onclick = () => { etat.filtreDocs = b.dataset.filtre; pageDocs(); });
+  brancherActions(null, null, [], docs);
+}
+
+async function ouvrirDoc(doc) {
+  if (doc.type === 'lien') { window.open(doc.url, '_blank', 'noopener'); return; }
+  if (doc.type === 'texte') {
+    ouvrirModal(`<h2>${esc(doc.titre)}</h2><p class="texte-doc">${esc(doc.texte)}</p><small class="petit">Ajouté par ${esc(doc.auteur_nom)}</small>`);
+    return;
+  }
+  const contenu = doc.url && !doc.contenu ? doc.url : await store.contenuDocument(doc);
+  if (!contenu) { toast('Fichier introuvable.'); return; }
+  if ((doc.mime || '').startsWith('image')) {
+    ouvrirModal(`<h2>${esc(doc.titre)}</h2><img src="${contenu}" alt="${esc(doc.titre)}" class="apercu">
+      ${doc.texte ? `<details><summary>Texte reconnu</summary><p class="texte-doc">${esc(doc.texte)}</p></details>` : `<button class="btn secondaire" id="b-ocr">Rendre le texte cherchable</button><p class="petit" id="ocr-etat"></p>`}
+      <a class="btn" href="${contenu}" download="${esc(doc.nom_fichier || 'image.jpg')}">Télécharger</a>`);
+    const b = document.getElementById('b-ocr');
+    if (b) b.onclick = async () => {
+      const et = document.getElementById('ocr-etat'); b.disabled = true; et.textContent = 'Lecture du texte… (30 s environ la première fois)';
+      try {
+        const T = await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/+esm');
+        const r = await T.recognize(contenu, 'fra');
+        await store.majDocument(doc.id, { texte: r.data.text.slice(0, 20000) });
+        et.textContent = 'Texte reconnu : le document est maintenant cherchable.';
+      } catch (e) { et.textContent = 'Échec de la lecture : ' + e.message; b.disabled = false; }
+    };
+    return;
+  }
+  const a = document.createElement('a'); a.href = contenu; a.download = doc.nom_fichier || 'document'; document.body.appendChild(a); a.click(); a.remove();
+}
+
+async function modalDocument(pre = {}) {
+  const sujets = await store.sujets();
+  const versionDe = pre.famille ? `<p class="etiq verte">Nouvelle version de : ${esc(pre.titre)}</p>` : '';
+  ouvrirModal(`<h2>${pre.famille ? 'Nouvelle version' : 'Ajouter un document'}</h2>${versionDe}
+    <form id="f-doc" class="pile">
+      ${pre.famille ? '' : `<div class="puces" role="radiogroup">${[['fichier', 'Fichier ou photo'], ['texte', 'Texte'], ['lien', 'Lien']].map(([k, l], i) =>
+        `<label class="puce-radio"><input type="radio" name="type" value="${k}" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`}
+      <label>Titre<input name="titre" required maxlength="90" value="${esc(pre.titre || '')}"></label>
+      ${pre.sujet ? `<input type="hidden" name="sujet_id" value="${pre.sujet}">` : `<label>Sujet<select name="sujet_id">${sujets.map((s) => `<option value="${s.id}">${esc(s.titre)}</option>`).join('')}</select></label>`}
+      <label class="champ-fichier">Fichier (photo, PDF, Word… 4 Mo max)<input type="file" name="fichier" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt"></label>
+      <label class="champ-texte" hidden>Texte<textarea name="texte" rows="6"></textarea></label>
+      <label class="champ-lien" hidden>Adresse du lien<input name="url" type="url" placeholder="https://"></label>
+      <p class="erreur" id="err-doc"></p>
+      <button class="btn">Ajouter</button>
+    </form>`);
+  const f = document.getElementById('f-doc');
+  const maj = () => {
+    const t = pre.famille ? 'fichier' : f.type.value;
+    f.querySelector('.champ-fichier').hidden = t !== 'fichier';
+    f.querySelector('.champ-texte').hidden = t !== 'texte';
+    f.querySelector('.champ-lien').hidden = t !== 'lien';
+  };
+  f.querySelectorAll('[name=type]').forEach((r) => r.onchange = maj); maj();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const err = document.getElementById('err-doc'); const bouton = f.querySelector('button.btn'); bouton.disabled = true; bouton.textContent = 'Envoi…';
+    try {
+      const type = pre.famille ? 'fichier' : f.type.value;
+      const base = { sujet_id: f.sujet_id.value, titre: f.titre.value.trim(), famille: pre.famille || ('doc-' + Date.now()), type };
+      if (type === 'fichier') {
+        const fic = f.fichier.files[0]; if (!fic) throw new Error('Choisis un fichier.');
+        let blob = fic, nom = fic.name;
+        if (fic.type.startsWith('image/')) { blob = await reduireImage(fic); nom = nom.replace(/\.\w+$/, '') + '.jpg'; }
+        if (blob.size > 4 * 1024 * 1024) throw new Error('Fichier trop lourd (4 Mo max).');
+        await store.ajouterDocument({ ...base, nom_fichier: nom, mime: blob.type, contenu: await blobVersDataUrl(blob), texte: '' });
+        if (pre.remplace) await store.majDocument(pre.remplace, { type: 'archive' });
+      } else if (type === 'texte') {
+        await store.ajouterDocument({ ...base, texte: f.texte.value.trim() });
+        const d = detecterDates(f.texte.value); if (d.length) etat.suggestion = { sujet: base.sujet_id, ...d[0] };
+      } else {
+        await store.ajouterDocument({ ...base, url: f.url.value.trim(), texte: '' });
+      }
+      fermerModal();
+    } catch (e) { err.textContent = e.message; bouton.disabled = false; bouton.textContent = 'Ajouter'; }
+  };
+}
+
+function reduireImage(fic, max = 1600) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => (b ? res(b) : rej(new Error('Image illisible'))), 'image/jpeg', 0.8);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => rej(new Error('Image illisible'));
+    img.src = URL.createObjectURL(fic);
+  });
+}
+
+/* ---------------------------------------------------------- agenda */
+async function pageAgenda() {
+  const [evts, sujets] = await Promise.all([store.evenements(), store.sujets()]);
+  const maint = new Date();
+  const avenir = evts.filter((e) => new Date(e.debut) >= new Date(maint.toDateString()));
+  const passes = evts.filter((e) => new Date(e.debut) < new Date(maint.toDateString())).reverse();
+  const semaine = [...Array(7)].map((_, i) => { const d = new Date(maint); d.setDate(d.getDate() + i); return d; });
+  const aUnEvt = (d) => avenir.find((e) => new Date(e.debut).toDateString() === d.toDateString());
+  const mois = {};
+  avenir.forEach((e) => { const k = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(e.debut)); (mois[k] = mois[k] || []).push(e); });
+  const titreSujet = (id) => sujets.find((s) => s.id === id)?.titre || '';
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <header class="entete"><h1>Agenda</h1></header>
+    <div class="pad pile">
+      <div class="semaine">${semaine.map((d, i) => {
+        const e = aUnEvt(d);
+        return `<div class="jour ${i === 0 ? 'auj' : ''} ${e ? (e.statut === 'provisoire' ? 'prov' : 'evt') : ''}"><small>${esc(new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(d).replace('.', '').toUpperCase())}</small><b>${d.getDate()}</b></div>`;
+      }).join('')}</div>
+      ${Object.entries(mois).map(([m, l]) => `<h3 class="titre-groupe">${esc(m)}</h3>${l.map((e) => carteEvt(e).replace('<div class="evt-corps">', `<div class="evt-corps"><a class="mini-sujet" href="#sujet-${e.sujet_id}">${esc(titreSujet(e.sujet_id))}</a>`)).join('')}`).join('') || '<p class="petit">Rien de prévu.</p>'}
+      <button class="btn" data-act="ajout-evt">+ Ajouter une date</button>
+      ${passes.length ? `<details class="passes"><summary>Dates passées (${passes.length})</summary>${passes.map(carteEvt).join('')}</details>` : ''}
+    </div></div>${nav('agenda')}`;
+  brancherActions(null, null, [], []);
+}
+
+async function modalEvenement(pre = {}) {
+  const sujets = await store.sujets();
+  const d = pre.date ? new Date(pre.date) : new Date();
+  const loc = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  ouvrirModal(`<h2>Ajouter une date</h2><form id="f-evt" class="pile">
+    <label>Quoi<input name="titre" required maxlength="80" value="${esc(pre.titre || '')}"></label>
+    <label>Quand<input name="debut" type="datetime-local" required value="${loc(d)}"></label>
+    <label>Où<input name="lieu" maxlength="80" placeholder="À l'école"></label>
+    ${pre.sujet ? `<input type="hidden" name="sujet_id" value="${pre.sujet}">` : `<label>Sujet<select name="sujet_id">${sujets.map((s) => `<option value="${s.id}">${esc(s.titre)}</option>`).join('')}</select></label>`}
+    <label class="case"><input type="checkbox" name="provisoire"> Date provisoire (à confirmer)</label>
+    <button class="btn">Ajouter</button></form>`);
+  document.getElementById('f-evt').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    etat.suggestion = null; fermerModal();
+    await store.ajouterEvenement({ titre: f.titre, debut: new Date(f.debut).toISOString(), lieu: f.lieu, sujet_id: f.sujet_id, statut: f.provisoire ? 'provisoire' : 'confirme', source: pre.source || `Ajouté par ${me.prenom}` });
+    rendre();
+  };
+}
+
+function telechargerIcs(e) {
+  const f = (x) => new Date(x).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const fin = new Date(new Date(e.debut).getTime() + 3600000);
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PMCurie//FR', 'BEGIN:VEVENT', `UID:${e.id}@pmcurie`, `DTSTAMP:${f(new Date())}`,
+    `DTSTART:${f(e.debut)}`, `DTEND:${f(fin)}`, `SUMMARY:${e.titre.replace(/[,;]/g, ' ')}`, `LOCATION:${(e.lieu || '').replace(/[,;]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'evenement.ics'; a.click();
+}
+
+/* ---------------------------------------------------------- groupe */
+async function pageGroupe() {
+  const admin = me.role === 'admin';
+  const [membres, reglages] = await Promise.all([store.membres(), admin ? store.reglages() : Promise.resolve({})]);
+  const attente = membres.filter((m) => m.statut === 'attente');
+  const valides = membres.filter((m) => m.statut === 'valide');
+  const jours = Math.ceil((new Date(CONFIG.finAppli) - new Date()) / 864e5);
+  const ios = /iphone|ipad/i.test(navigator.userAgent);
+  const notifOn = store.mode === 'enligne' ? await store.notificationsActives().catch(() => null) : null;
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <header class="entete"><h1>Groupe</h1></header>
+    <div class="pad pile">
+      <div class="carte moi"><span class="avatar grand" style="background:${couleurNom(me.prenom)}">${esc(me.prenom[0].toUpperCase())}</span>
+        <div class="flex1"><b>${esc(me.prenom)}</b>${admin ? '<small class="inline">Délégué</small>' : ''}${listeEnfants(me).map((e) => `<small>${esc(resumeEnfant(e))}</small>`).join('')}</div>
+        <button class="lien-btn" data-act="mes-enfants">Modifier</button></div>
+      ${notifOn !== null ? `<div class="carte pile"><div class="rangee"><span class="flex1"><b>Notifications</b><small class="bloc">${notifOn ? 'Activées : tu es prévenu à chaque message, vote, document ou date.' : 'Coupées : tu dois ouvrir l\'appli pour voir les nouveautés.'}</small></span>
+        <button class="btn ${notifOn ? 'secondaire' : ''} petit-btn" id="b-notif" data-on="${notifOn ? 1 : 0}">${notifOn ? 'Couper' : 'Activer'}</button></div><p class="erreur" id="notif-etat"></p></div>` : ''}
+      ${admin && attente.length ? `<h3 class="titre-groupe">Demandes à valider (${attente.length})</h3>${attente.map((m) => `
+        <div class="carte demande"><div class="flex1"><b>${esc(m.prenom)}</b>${listeEnfants(m).map((e) => `<small>${esc(resumeEnfant(e))} (${esc(e.ecole)})</small>`).join('') || '<small>Enfant non précisé</small>'}<small>Demande ${quand(m.cree)}</small></div>
+        <button class="btn petit-btn" data-act="valider" data-id="${m.user_id}">Valider</button>
+        <button class="btn secondaire petit-btn" data-act="refuser" data-id="${m.user_id}">Refuser</button></div>`).join('')}` : ''}
+      <details class="carte" ${window.matchMedia('(display-mode: standalone)').matches ? '' : 'open'}><summary><b>Installer l'appli sur le téléphone</b></summary>
+        ${ios ? `<ol><li>Ouvre ce lien dans <b>Safari</b>.</li><li>Touche le bouton Partager (carré avec une flèche).</li><li>Choisis « Sur l'écran d'accueil ».</li></ol>`
+              : `<ol><li>Ouvre ce lien dans <b>Chrome</b>.</li><li>Touche le menu ⋮ en haut à droite.</li><li>Choisis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</li></ol>`}
+        <button class="btn secondaire" data-act="partager">Partager le lien de l'appli</button></details>
+      <div class="ligne-titre"><h3 class="titre-groupe">Membres (${valides.length})</h3>
+        <div class="puces">${[['parent', 'Par parent'], ['classe', 'Par classe']].map(([k, l]) => `<button class="puce ${etat.vueMembres === k ? 'actif' : ''}" data-vue="${k}">${l}</button>`).join('')}</div></div>
+      ${etat.vueMembres === 'classe' ? parClasse(valides) : `<div class="membres">${valides.map((m) => `<div class="membre"><span class="avatar" style="background:${couleurNom(m.prenom)}">${esc(m.prenom[0].toUpperCase())}</span>
+        <span class="flex1">${esc(m.prenom)}${m.role === 'admin' ? ' <small>(délégué)</small>' : ''}${listeEnfants(m).map((e) => `<small class="bloc">${esc(resumeEnfant(e))}</small>`).join('')}</span>
+        ${admin && m.user_id !== me.user_id ? `<button class="lien-btn rouge" data-act="retirer" data-id="${m.user_id}">Retirer</button>` : ''}</div>`).join('')}</div>`}
+      ${admin ? `<h3 class="titre-groupe">Réglages délégués</h3>
+        <form id="f-codes" class="carte pile">
+          <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
+          <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
+          <button class="btn secondaire">Enregistrer les codes</button></form>
+        ${store.mode === 'enligne' ? `<label class="btn secondaire">Importer l'historique WhatsApp (une seule fois)<input type="file" accept=".json,application/json" id="f-import" hidden></label><p class="petit" id="imp"></p>` : ''}` : ''}
+      <div class="note">${ico('cadenas', 20)}<span>Accès sur invitation, validé par un délégué. Fermeture et effacement de toutes les données le 31 décembre 2027 (dans ${jours} jours).</span></div>
+      ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
+    </div></div>${nav('groupe')}`;
+  const fc = document.getElementById('f-codes');
+  const fi = document.getElementById('f-import');
+  if (fi) fi.onchange = async () => {
+    const p = document.getElementById('imp'); p.textContent = 'Import en cours…';
+    try { const h = JSON.parse(await fi.files[0].text()); await store.importerHistorique(h); toast('Historique importé.'); }
+    catch (e) { p.textContent = e.message; }
+  };
+  const bn = document.getElementById('b-notif');
+  if (bn) bn.onclick = async () => {
+    const et = document.getElementById('notif-etat'); bn.disabled = true;
+    try {
+      if (bn.dataset.on === '1') { await store.desactiverNotifications(); toast('Notifications coupées.'); }
+      else { await store.activerNotifications(); toast('Notifications activées.'); }
+      pageGroupe();
+    } catch (e) { et.textContent = e.message; bn.disabled = false; }
+  };
+  if (fc) fc.onsubmit = async (ev) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(fc)); await store.changerReglages({ code_invitation: f.code_invitation.trim().toUpperCase(), code_admin: f.code_admin.trim().toUpperCase() }); toast('Codes enregistrés.'); };
+  $app.querySelectorAll('[data-vue]').forEach((b) => b.onclick = () => { etat.vueMembres = b.dataset.vue; pageGroupe(); });
+  brancherActions(null, null, [], []);
+}
+
+function parClasse(valides) {
+  const ordre = [...NIVEAUX['Maternelle'], ...NIVEAUX['Élémentaire']];
+  const classes = {};
+  valides.forEach((m) => listeEnfants(m).forEach((e) => {
+    const k = `${e.niveau}|${e.enseignant}`;
+    (classes[k] = classes[k] || { niveau: e.niveau, ecole: e.ecole, enseignant: e.enseignant, parents: [] }).parents.push(`${m.prenom} (${e.prenom})`);
+  }));
+  const l = Object.values(classes).sort((a, b) => ordre.indexOf(a.niveau) - ordre.indexOf(b.niveau) || a.enseignant.localeCompare(b.enseignant));
+  if (!l.length) return '<p class="petit">Aucun enfant renseigné.</p>';
+  return ['Maternelle', 'Élémentaire'].map((ec) => {
+    const c = l.filter((x) => x.ecole === ec); if (!c.length) return '';
+    return `<h3 class="titre-groupe">${ec}</h3>${c.map((x) => `<div class="carte"><b>${esc(x.niveau)} · ${esc(x.enseignant)}</b><small class="bloc">${x.parents.map(esc).join(', ')}</small></div>`).join('')}`;
+  }).join('');
+}
+
+/* ---------------------------------------------------------- actions */
+function brancherActions(sujetId, sujet, votes, docs) {
+  $app.querySelectorAll('[data-vote]').forEach((carte) => {
+    const v = votes.find((x) => x.id === carte.dataset.vote);
+    carte.querySelectorAll('[data-opt]').forEach((b) => b.onclick = async () => {
+      const i = +b.dataset.opt;
+      let choix = [...v.mes_choix];
+      if (v.multiple) choix = choix.includes(i) ? choix.filter((x) => x !== i) : [...choix, i];
+      else choix = [i];
+      await store.voter(v.id, choix);
+    });
+  });
+  $app.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    const a = b.dataset.act, id = b.dataset.id;
+    if (a === 'edit-sujet') modalSujet(sujet);
+    if (a === 'edit-retenir') {
+      ouvrirModal(`<h2>À retenir</h2><form id="f-ret" class="pile"><textarea name="t" rows="5">${esc(sujet.a_retenir || '')}</textarea><button class="btn">Enregistrer</button></form>`);
+      document.getElementById('f-ret').onsubmit = async (ev) => { ev.preventDefault(); await store.majSujet(sujet.id, { a_retenir: ev.target.t.value.trim() }); fermerModal(); };
+    }
+    if (a === 'menu-plus') {
+      ouvrirModal(`<h2>Ajouter</h2><div class="pile">
+        <button class="btn secondaire" id="m-vote">${ico('vote', 18)} Un vote</button>
+        <button class="btn secondaire" id="m-doc">${ico('docs', 18)} Un document ou une photo</button>
+        <button class="btn secondaire" id="m-evt">${ico('agenda', 18)} Une date</button></div>`);
+      document.getElementById('m-vote').onclick = () => modalVote(sujetId);
+      document.getElementById('m-doc').onclick = () => modalDocument({ sujet: sujetId });
+      document.getElementById('m-evt').onclick = () => modalEvenement({ sujet: sujetId });
+    }
+    if (a === 'sugg-ok') { const s = etat.suggestion; modalEvenement({ sujet: s.sujet, date: s.date, titre: s.titre || '', source: 'Repéré dans un message' }); }
+    if (a === 'sugg-non') { etat.suggestion = null; rendre(); }
+    if (a === 'ajout-doc') modalDocument({ sujet: sujetId || undefined });
+    if (a === 'ajout-evt') modalEvenement({ sujet: sujetId || undefined });
+    if (a === 'ouvrir-doc') { const d = docs.find((x) => x.id === id); if (d) ouvrirDoc(d); }
+    if (a === 'nouvelle-version') modalDocument({ famille: b.dataset.famille, sujet: b.dataset.sujet, titre: b.dataset.titre });
+    if (a === 'rapatrier') modalDocument({ famille: b.dataset.famille, sujet: b.dataset.sujet, titre: b.dataset.titre, remplace: id });
+    if (a === 'evt-confirmer') await store.majEvenement(id, { statut: 'confirme' });
+    if (a === 'evt-suppr' && await confirmer('Supprimer cette date ?')) await store.supprimerEvenement(id);
+    if (a === 'evt-ics') { const e = (await store.evenements()).find((x) => x.id === id); telechargerIcs(e); }
+    if (a === 'mes-enfants') modalMesEnfants();
+    if (a === 'valider') await store.changerStatut(id, 'valide');
+    if (a === 'refuser') await store.changerStatut(id, 'refuse');
+    if (a === 'retirer' && await confirmer('Retirer ce parent du groupe ?')) await store.changerStatut(id, 'refuse');
+    if (a === 'partager') {
+      const url = location.origin + location.pathname;
+      if (navigator.share) navigator.share({ title: CONFIG.nomEcole, text: 'Le groupe des parents d\'élèves', url }).catch(() => {});
+      else { navigator.clipboard?.writeText(url); toast('Lien copié : ' + url); }
+    }
+    if (a === 'importer') {
+      const p = document.getElementById('imp'); b.disabled = true;
+      try { await store.importerHistorique((m) => (p.textContent = m)); p.textContent = 'Historique importé.'; }
+      catch (e) { p.textContent = e.message; b.disabled = false; }
+    }
+    if (a === 'reset-demo' && await confirmer('Effacer la démo et repartir des données de départ ?')) { store.reset(); location.hash = ''; location.reload(); }
+  });
+}
+
+function modalVote(sujetId) {
+  const dans = new Date(Date.now() + 3 * 864e5); dans.setHours(20, 0, 0, 0);
+  const loc = new Date(dans.getTime() - dans.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  ouvrirModal(`<h2>Nouveau vote</h2><form id="f-vote" class="pile">
+    <label>Question<input name="question" required maxlength="120" placeholder="Quand se réunir ?"></label>
+    <div class="pile" id="opts"><label>Choix 1<input name="o" required></label><label>Choix 2<input name="o" required></label></div>
+    <button type="button" class="lien-btn" id="add-opt">+ Ajouter un choix</button>
+    <label class="case"><input type="checkbox" name="multiple" checked> Plusieurs choix possibles</label>
+    <label>Clôture<input type="datetime-local" name="cloture" value="${loc}" required></label>
+    <button class="btn">Lancer le vote</button></form>`);
+  document.getElementById('add-opt').onclick = () => {
+    const n = document.querySelectorAll('#opts input').length + 1;
+    document.getElementById('opts').insertAdjacentHTML('beforeend', `<label>Choix ${n}<input name="o"></label>`);
+  };
+  document.getElementById('f-vote').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    await store.creerVote({ sujet_id: sujetId, question: fd.get('question'), options: fd.getAll('o').map((x) => x.trim()).filter(Boolean),
+      multiple: !!fd.get('multiple'), cloture: new Date(fd.get('cloture')).toISOString() });
+    fermerModal();
+  };
+}
+
+/* ---------------------------------------------------------- modale */
+function ouvrirModal(html) {
+  fermerModal();
+  const m = document.createElement('div');
+  m.className = 'modale';
+  m.innerHTML = `<div class="feuille" role="dialog" aria-modal="true"><button class="fermer" aria-label="Fermer">${ico('fermer', 20)}</button>${html}</div>`;
+  m.onclick = (e) => { if (e.target === m) fermerModal(); };
+  m.querySelector('.fermer').onclick = fermerModal;
+  document.body.appendChild(m);
+  const f = m.querySelector('input:not([type=hidden]):not([type=radio]),textarea'); if (f) setTimeout(() => f.focus(), 50);
+}
+function confirmer(question) {
+  return new Promise((res) => {
+    ouvrirModal(`<h2>${esc(question)}</h2><div class="rangee"><button class="btn" id="c-oui">Oui</button><button class="btn secondaire" id="c-non">Annuler</button></div>`);
+    document.getElementById('c-oui').onclick = () => { fermerModal(); res(true); };
+    document.getElementById('c-non').onclick = () => { fermerModal(); res(false); };
+  });
+}
+function toast(t) {
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 3000);
+}
+function fermerModal() { document.querySelectorAll('.modale').forEach((m) => m.remove()); }
+
+function illuEcole() {
+  return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle cx="320" cy="52" r="26" fill="#FFC94A"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#BFE3D6"/>
+    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#1E2340" stroke-width="2.5"/>
+    <path d="M108 82 L195 38 L282 82Z" fill="#E8553B" stroke="#1E2340" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="195" cy="64" r="9" fill="#FFF7EE" stroke="#1E2340" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#1E2340" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="138" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/>
+    <rect x="181" y="118" width="28" height="44" rx="3" fill="#1C7C7D" stroke="#1E2340" stroke-width="2"/>
+    <circle cx="70" cy="132" r="22" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#1E2340"/>
+    <circle cx="318" cy="138" r="16" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#1E2340"/></svg>`;
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+demarrer();
