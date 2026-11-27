@@ -1,0 +1,19 @@
+# Déploie le serveur sur Cloudflare à chaque modification de serveur/ ou de wrangler.toml
+name: Déployer le serveur
+
+on:
+  push:
+    branches: [main]
+    paths: ["serveur/**", "wrangler.toml", ".github/workflows/serveur.yml"]
+  workflow_dispatch:
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

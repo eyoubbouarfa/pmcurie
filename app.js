@@ -1,6 +1,7 @@
 import { creerStore, blobVersDataUrl } from './store.js';
 import { CONFIG } from './config.js';
 import { COULEURS, ILLU_CLES, illu, esc, jour, heure, jourLong, quand, detecterDates } from './util.js';
+import { lireExport, classer, cleMessage, ouvrirZip, SUJET_DIVERS } from './whatsapp.js';
 
 const $app = document.getElementById('app');
 let store, me;
@@ -340,6 +341,20 @@ function carteEvt(e) {
 }
 
 /* ---------------------------------------------------------- documents */
+function genreDoc(d) {
+  if (d.type === 'lien') return 'lien';
+  if (d.type === 'texte') return 'note';
+  if (d.type === 'a_rapatrier') return 'rapatrier';
+  return (d.mime || '').startsWith('image') || /\.(jpe?g|png|webp|gif)$/i.test(d.nom_fichier || '') ? 'photo' : 'document';
+}
+function libelleDoc(d) {
+  const g = genreDoc(d);
+  if (g === 'lien') return 'Lien internet';
+  if (g === 'note') return 'Note écrite';
+  if (g === 'photo') return 'Photo';
+  const ext = (d.nom_fichier || '').split('.').pop().toLowerCase();
+  return { pdf: 'Document PDF', doc: 'Document Word', docx: 'Document Word', xls: 'Tableau Excel', xlsx: 'Tableau Excel', ppt: 'Présentation', pptx: 'Présentation' }[ext] || 'Document';
+}
 function grouperFamilles(docs) {
   const f = {};
   docs.filter((d) => d.type !== 'archive').forEach((d) => (f[d.famille] = f[d.famille] || []).push(d));
@@ -348,12 +363,12 @@ function grouperFamilles(docs) {
 function listeDocs(docs) {
   return grouperFamilles(docs).map((versions) => {
     const d = versions[0];
-    const ico2 = d.type === 'lien' ? 'lien' : d.type === 'texte' ? 'docs' : (d.mime || '').startsWith('image') ? 'photo' : 'docs';
-    if (d.type === 'a_rapatrier') return `<div class="doc rapatrier"><span class="doc-ico">${ico('telecharger', 24)}</span><div class="flex1"><b>${esc(d.titre)}</b><small>À rapatrier depuis WhatsApp · ${esc(d.texte)}</small>
+    const ico2 = { lien: 'lien', note: 'crayon', photo: 'photo' }[genreDoc(d)] || 'docs';
+    if (d.type === 'a_rapatrier') return `<div class="doc rapatrier"><span class="doc-ico">${ico('telecharger', 24)}</span><div class="flex1"><b>${esc(d.titre)}</b><small>À ajouter : partagé sur WhatsApp mais pas encore ici · ${esc(d.texte)}</small>
       <button class="lien-btn" data-act="rapatrier" data-famille="${esc(d.famille)}" data-sujet="${d.sujet_id}" data-titre="${esc(d.titre)}" data-id="${d.id}">Ajouter le fichier</button></div></div>`;
     return `<div class="doc"><span class="doc-ico">${ico(ico2, 24)}</span><div class="flex1">
       <button class="doc-titre" data-act="ouvrir-doc" data-id="${d.id}">${esc(d.titre)}</button>
-      <small>${d.type === 'lien' ? 'Lien' : d.type === 'texte' ? 'Texte' : esc(d.nom_fichier || 'Fichier')} · ${esc(d.auteur_nom || '')}</small>
+      <small>${libelleDoc(d)}${d.auteur_nom ? ' · ajouté par ' + esc(d.auteur_nom) : ''}</small>
       ${versions.length > 1 ? `<span class="etiq verte">Version ${d.version} · ${versions.length - 1} ancienne${versions.length > 2 ? 's' : ''}</span>
         <details><summary>Versions précédentes</summary>${versions.slice(1).map((v) => `<button class="lien-btn" data-act="ouvrir-doc" data-id="${v.id}">${esc(v.titre)} (v${v.version})</button>`).join('')}</details>` : ''}
       <button class="lien-btn" data-act="nouvelle-version" data-famille="${esc(d.famille)}" data-sujet="${d.sujet_id}" data-titre="${esc(d.titre)}">+ Nouvelle version</button>
@@ -364,7 +379,8 @@ function listeDocs(docs) {
 async function pageDocs() {
   const [docs, sujets] = await Promise.all([store.documents(), store.sujets()]);
   const q = etat.recherche.trim().toLowerCase();
-  const filtres = { tous: () => true, fichiers: (d) => d.type === 'fichier', textes: (d) => d.type === 'texte', liens: (d) => d.type === 'lien', rapatrier: (d) => d.type === 'a_rapatrier' };
+  const filtres = { tous: () => true, photos: (d) => genreDoc(d) === 'photo', documents: (d) => genreDoc(d) === 'document', notes: (d) => genreDoc(d) === 'note', liens: (d) => genreDoc(d) === 'lien', rapatrier: (d) => genreDoc(d) === 'rapatrier' };
+  if (!filtres[etat.filtreDocs]) etat.filtreDocs = 'tous';
   const liste = docs.filter(filtres[etat.filtreDocs]).filter((d) => !q || (d.titre + ' ' + d.texte).toLowerCase().includes(q));
   const parSujet = sujets.map((s) => ({ s, l: liste.filter((d) => d.sujet_id === s.id) })).filter((x) => x.l.length);
   const nbRap = docs.filter((d) => d.type === 'a_rapatrier').length;
@@ -372,7 +388,7 @@ async function pageDocs() {
     <header class="entete"><h1>Documents</h1></header>
     <div class="pad pile">
       <label class="recherche">${ico('loupe', 18)}<input id="qd" placeholder="Chercher, même dans le texte des documents" value="${esc(etat.recherche)}" aria-label="Rechercher"></label>
-      <div class="puces">${[['tous', 'Tous'], ['fichiers', 'Fichiers'], ['textes', 'Textes'], ['liens', 'Liens'], ['rapatrier', `À rapatrier (${nbRap})`]].map(([k, l]) =>
+      <div class="puces">${[['tous', 'Tous'], ['photos', 'Photos'], ['documents', 'Documents'], ['notes', 'Notes'], ['liens', 'Liens'], ...(nbRap ? [['rapatrier', `À ajouter (${nbRap})`]] : [])].map(([k, l]) =>
         `<button class="puce ${etat.filtreDocs === k ? 'actif' : ''}" data-filtre="${k}">${l}</button>`).join('')}</div>
       ${parSujet.map(({ s, l }) => `<h3 class="titre-groupe">${esc(s.titre)}</h3>${listeDocs(l)}`).join('') || '<p class="petit">Aucun document.</p>'}
       <button class="btn" data-act="ajout-doc">+ Ajouter un document</button>
@@ -415,12 +431,12 @@ async function modalDocument(pre = {}) {
   const versionDe = pre.famille ? `<p class="etiq verte">Nouvelle version de : ${esc(pre.titre)}</p>` : '';
   ouvrirModal(`<h2>${pre.famille ? 'Nouvelle version' : 'Ajouter un document'}</h2>${versionDe}
     <form id="f-doc" class="pile">
-      ${pre.famille ? '' : `<div class="puces" role="radiogroup">${[['fichier', 'Fichier ou photo'], ['texte', 'Texte'], ['lien', 'Lien']].map(([k, l], i) =>
+      ${pre.famille ? '' : `<div class="puces" role="radiogroup">${[['fichier', 'Photo ou fichier'], ['texte', 'Note écrite'], ['lien', 'Lien internet']].map(([k, l], i) =>
         `<label class="puce-radio"><input type="radio" name="type" value="${k}" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`}
       <label>Titre<input name="titre" required maxlength="90" value="${esc(pre.titre || '')}"></label>
       ${pre.sujet ? `<input type="hidden" name="sujet_id" value="${pre.sujet}">` : `<label>Sujet<select name="sujet_id">${sujets.map((s) => `<option value="${s.id}">${esc(s.titre)}</option>`).join('')}</select></label>`}
       <label class="champ-fichier">Fichier (photo, PDF, Word… 4 Mo max)<input type="file" name="fichier" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt"></label>
-      <label class="champ-texte" hidden>Texte<textarea name="texte" rows="6"></textarea></label>
+      <label class="champ-texte" hidden>Ta note (compte rendu, infos à retenir…)<textarea name="texte" rows="6"></textarea></label>
       <label class="champ-lien" hidden>Adresse du lien<input name="url" type="url" placeholder="https://"></label>
       <p class="erreur" id="err-doc"></p>
       <button class="btn">Ajouter</button>
@@ -475,25 +491,64 @@ function reduireImage(fic, max = 1600) {
 /* ---------------------------------------------------------- agenda */
 async function pageAgenda() {
   const [evts, sujets] = await Promise.all([store.evenements(), store.sujets()]);
-  const maint = new Date();
-  const avenir = evts.filter((e) => new Date(e.debut) >= new Date(maint.toDateString()));
-  const passes = evts.filter((e) => new Date(e.debut) < new Date(maint.toDateString())).reverse();
-  const semaine = [...Array(7)].map((_, i) => { const d = new Date(maint); d.setDate(d.getDate() + i); return d; });
-  const aUnEvt = (d) => avenir.find((e) => new Date(e.debut).toDateString() === d.toDateString());
-  const mois = {};
-  avenir.forEach((e) => { const k = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(e.debut)); (mois[k] = mois[k] || []).push(e); });
+  const vue = etat.vueAgenda || 'liste';
+  const ref = etat.refAgenda ? new Date(etat.refAgenda) : new Date();
+  const maint = new Date(), auj = maint.toDateString();
   const titreSujet = (id) => sujets.find((s) => s.id === id)?.titre || '';
+  const duJour = (d) => evts.filter((e) => new Date(e.debut).toDateString() === d.toDateString());
+  const fmt = (o, d) => new Intl.DateTimeFormat('fr-FR', o).format(d);
+  const carteAvecSujet = (e) => carteEvt(e).replace('<div class="evt-corps">', `<div class="evt-corps"><a class="mini-sujet" href="#sujet-${e.sujet_id}">${esc(titreSujet(e.sujet_id))}</a>`);
+  let corps = '', titrePeriode = '';
+
+  if (vue === 'liste') {
+    const avenir = evts.filter((e) => new Date(e.debut) >= new Date(auj));
+    const passes = evts.filter((e) => new Date(e.debut) < new Date(auj)).reverse();
+    const mois = {};
+    avenir.forEach((e) => { const k = fmt({ month: 'long', year: 'numeric' }, new Date(e.debut)); (mois[k] = mois[k] || []).push(e); });
+    corps = (Object.entries(mois).map(([m, l]) => `<h3 class="titre-groupe">${esc(m)}</h3>${l.map(carteAvecSujet).join('')}`).join('') || '<p class="petit">Rien de prévu.</p>')
+      + (passes.length ? `<details class="passes"><summary>Dates passées (${passes.length})</summary>${passes.map(carteEvt).join('')}</details>` : '');
+  } else if (vue === 'semaine') {
+    const lundi = new Date(ref); lundi.setHours(0, 0, 0, 0); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+    const jours = [...Array(7)].map((_, i) => { const d = new Date(lundi); d.setDate(d.getDate() + i); return d; });
+    titrePeriode = `Du ${fmt({ day: 'numeric', month: 'short' }, jours[0])} au ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, jours[6])}`;
+    corps = jours.map((d) => {
+      const l = duJour(d);
+      return `<div class="jour-ligne ${d.toDateString() === auj ? 'auj' : ''}"><div class="jour-tete"><small>${esc(fmt({ weekday: 'short' }, d).replace('.', '').toUpperCase())}</small><b>${d.getDate()}</b></div>
+        <div class="jour-evts">${l.length ? l.map((e) => `<a class="puce-evt ${e.statut === 'provisoire' ? 'prov' : ''}" href="#sujet-${e.sujet_id}"><b>${heure(e.debut)}</b> ${esc(e.titre)}</a>`).join('') : '<span class="petit">—</span>'}</div></div>`;
+    }).join('');
+  } else {
+    const premier = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    const debut = new Date(premier); debut.setDate(1 - ((premier.getDay() + 6) % 7));
+    titrePeriode = fmt({ month: 'long', year: 'numeric' }, premier).replace(/^./, (c) => c.toUpperCase());
+    const choisi = etat.jourAgenda ? new Date(etat.jourAgenda) : null;
+    const cases = [...Array(42)].map((_, i) => { const d = new Date(debut); d.setDate(d.getDate() + i); return d; });
+    corps = `<div class="mois"><div class="mois-tete">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span>${j}</span>`).join('')}</div><div class="mois-grille">${cases.map((d) => {
+      const l = duJour(d); const hors = d.getMonth() !== premier.getMonth();
+      const cls = [hors ? 'hors' : '', d.toDateString() === auj ? 'auj' : '', choisi && d.toDateString() === choisi.toDateString() ? 'choisi' : '', l.length ? 'evt' : ''].join(' ');
+      return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
+    }).join('')}</div></div><div class="legende"><span><i style="background:#F4A58C"></i>Confirmée</span><span><i style="background:#FFC94A"></i>Provisoire</span></div>`;
+    const montrer = choisi && choisi.getMonth() === premier.getMonth() ? duJour(choisi) : evts.filter((e) => { const d = new Date(e.debut); return d.getMonth() === premier.getMonth() && d.getFullYear() === premier.getFullYear(); });
+    corps += `<h3 class="titre-groupe">${choisi && choisi.getMonth() === premier.getMonth() ? esc(jourLong(choisi)) : 'Ce mois-ci'}</h3>${montrer.map(carteAvecSujet).join('') || '<p class="petit">Rien ce jour-là.</p>'}`;
+  }
+
   $app.innerHTML = `${bandeauDemo()}<div class="ecran">
     <header class="entete"><h1>Agenda</h1></header>
     <div class="pad pile">
-      <div class="semaine">${semaine.map((d, i) => {
-        const e = aUnEvt(d);
-        return `<div class="jour ${i === 0 ? 'auj' : ''} ${e ? (e.statut === 'provisoire' ? 'prov' : 'evt') : ''}"><small>${esc(new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(d).replace('.', '').toUpperCase())}</small><b>${d.getDate()}</b></div>`;
-      }).join('')}</div>
-      ${Object.entries(mois).map(([m, l]) => `<h3 class="titre-groupe">${esc(m)}</h3>${l.map((e) => carteEvt(e).replace('<div class="evt-corps">', `<div class="evt-corps"><a class="mini-sujet" href="#sujet-${e.sujet_id}">${esc(titreSujet(e.sujet_id))}</a>`)).join('')}`).join('') || '<p class="petit">Rien de prévu.</p>'}
+      <div class="puces" role="tablist">${[['liste', 'Liste'], ['semaine', 'Semaine'], ['mois', 'Mois']].map(([k, l]) => `<button class="puce ${vue === k ? 'actif' : ''}" role="tab" aria-selected="${vue === k}" data-vue-agenda="${k}">${l}</button>`).join('')}</div>
+      ${vue !== 'liste' ? `<div class="periode"><button class="rond" data-pas="-1" aria-label="Période précédente">${ico('retour', 20)}</button>
+        <b>${esc(titrePeriode)}</b><button class="rond" data-pas="1" aria-label="Période suivante" style="transform:scaleX(-1)">${ico('retour', 20)}</button></div>
+        <button class="lien-btn" data-pas="0">Revenir à aujourd'hui</button>` : ''}
+      ${corps}
       <button class="btn" data-act="ajout-evt">+ Ajouter une date</button>
-      ${passes.length ? `<details class="passes"><summary>Dates passées (${passes.length})</summary>${passes.map(carteEvt).join('')}</details>` : ''}
     </div></div>${nav('agenda')}`;
+  $app.querySelectorAll('[data-vue-agenda]').forEach((b) => b.onclick = () => { etat.vueAgenda = b.dataset.vueAgenda; etat.jourAgenda = null; pageAgenda(); });
+  $app.querySelectorAll('[data-pas]').forEach((b) => b.onclick = () => {
+    const n = +b.dataset.pas, d = new Date(ref);
+    if (!n) { etat.refAgenda = null; etat.jourAgenda = null; return pageAgenda(); }
+    if (vue === 'semaine') d.setDate(d.getDate() + 7 * n); else { d.setDate(1); d.setMonth(d.getMonth() + n); }
+    etat.refAgenda = d.toISOString(); etat.jourAgenda = null; pageAgenda();
+  });
+  $app.querySelectorAll('[data-jour]').forEach((b) => b.onclick = () => { etat.jourAgenda = b.dataset.jour; pageAgenda(); });
   brancherActions(null, null, [], []);
 }
 
@@ -560,13 +615,20 @@ async function pageGroupe() {
           <label>Code d'invitation des parents<input name="code_invitation" value="${esc(reglages.code_invitation || '')}" class="code"></label>
           <label>Code délégué (donne le statut d'administrateur)<input name="code_admin" value="${esc(reglages.code_admin || '')}" class="code"></label>
           <button class="btn secondaire">Enregistrer les codes</button></form>
-        ${store.mode === 'enligne' ? `<button class="btn secondaire" data-act="charger-historique">Charger l'historique WhatsApp</button><p class="petit" id="imp"></p>
+        ${store.mode === 'enligne' ? `<h3 class="titre-groupe">WhatsApp</h3>
+        <label class="btn">Importer un export WhatsApp<input type="file" accept=".txt,.zip,text/plain,application/zip" id="f-wa" hidden></label>
+        <button class="btn secondaire" data-act="charger-historique">Recharger l'historique repris des vidéos</button><p class="petit" id="imp"></p>
         <details class="carte aide"><summary><b>Comment ?</b></summary>
+          <b>Importer les nouveaux messages de WhatsApp</b>
           <ol>
-            <li>Un seul délégué le fait, une seule fois : l'historique apparaît ensuite chez tout le monde.</li>
-            <li>Touche « Charger l'historique WhatsApp » et attends environ 30 secondes, sans fermer l'appli.</li>
-            <li>Les sujets, messages, votes et dates arrivent d'abord, puis les documents un par un.</li>
-            <li>Si le message « L'historique a déjà été chargé » s'affiche, c'est déjà fait : rien d'autre à faire.</li>
+            <li>Dans WhatsApp, ouvre le groupe, touche ⋮ (ou le nom du groupe sur iPhone), puis Plus, puis « Exporter la discussion ».</li>
+            <li>Choisis « Inclure les médias » pour récupérer les photos et documents, sinon « Sans médias ».</li>
+            <li>Enregistre le fichier dans le téléphone (Fichiers ou Drive), puis reviens ici et touche « Importer un export WhatsApp ».</li>
+            <li>À refaire quand tu veux : seuls les messages nouveaux sont ajoutés, jamais en double. Ils sont rangés dans le bon sujet, sinon dans « Autres messages WhatsApp ».</li>
+          </ol>
+          <b>Historique repris des vidéos</b>
+          <ol>
+            <li>Il contient les sujets, votes, dates et documents de septembre à novembre. On peut le relancer sans créer de doublon.</li>
           </ol>
           <b>Valider les parents</b>
           <ol>
@@ -579,6 +641,13 @@ async function pageGroupe() {
       ${store.mode === 'demo' ? `<button class="btn secondaire" data-act="reset-demo">Réinitialiser la démo</button>` : ''}
     </div></div>${nav('groupe')}`;
   const fc = document.getElementById('f-codes');
+  const fwa = document.getElementById('f-wa');
+  if (fwa) fwa.onchange = async () => {
+    const p = document.getElementById('imp'); const f = fwa.files[0]; if (!f) return;
+    try { const r = await importerWhatsApp(f, (m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); ouvrirModal(`<h2>Import terminé</h2><p>${esc(r)}</p><button class="btn" onclick="location.hash='#sujets'">Voir les sujets</button>`); }
+    catch (e) { p.textContent = e.message; }
+    fwa.value = '';
+  };
   const bn = document.getElementById('b-notif');
   if (bn) bn.onclick = async () => {
     const et = document.getElementById('notif-etat'); bn.disabled = true;
@@ -662,7 +731,7 @@ function brancherActions(sujetId, sujet, votes, docs) {
     }
     if (a === 'charger-historique') {
       const p = document.getElementById('imp'); b.disabled = true;
-      try { await chargerHistorique((m) => { p.textContent = m; }); toast('Historique chargé.'); location.hash = '#sujets'; rendre(); }
+      try { await chargerHistorique((m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); toast('Historique chargé.'); location.hash = '#sujets'; rendre(); }
       catch (e) { p.textContent = e.message; b.disabled = false; }
     }
     if (a === 'reset-demo' && await confirmer('Effacer la démo et repartir des données de départ ?')) { store.reset(); location.hash = ''; location.reload(); }
@@ -720,6 +789,62 @@ async function chargerHistorique(progres) {
       mime: d.mime || null, contenu: d.contenu || null, url: d.url || null, texte: d.texte || '', auteur: d.auteur || '' });
   }
   await store.rafraichir();
+}
+async function importerWhatsApp(fichier, progres) {
+  progres('Lecture du fichier…');
+  let texte, medias = {};
+  if (/\.zip$/i.test(fichier.name) || fichier.type.includes('zip')) ({ texte, medias } = await ouvrirZip(fichier));
+  else texte = await fichier.text();
+  const msgs = lireExport(texte);
+  if (!msgs.length) throw new Error("Ce fichier n'est pas un export de discussion WhatsApp.");
+  const existants = await store.sujets();
+  const sujets = {}, tuples = [];
+  const cleSujet = (titre) => {
+    if (!sujets[titre]) { const e = existants.find((x) => x.titre === titre); sujets[titre] = e ? { id: e.id, titre } : { id: 'wa-' + Object.keys(sujets).length, titre, ...(titre === SUJET_DIVERS.titre ? SUJET_DIVERS : { illu: 'bulle', couleur: 'menthe' }) }; }
+    return sujets[titre].id;
+  };
+  for (const m of msgs) {
+    if (m.vide || !m.texte) continue;
+    tuples.push([cleSujet(classer(m.texte)), m.auteur, m.date.toISOString(), m.texte, await cleMessage(m)]);
+  }
+  let ajoutes = 0, ids = {};
+  for (let i = 0; i < tuples.length; i += 300) {
+    progres(`Messages ${Math.min(i + 300, tuples.length)}/${tuples.length}…`);
+    const lot = tuples.slice(i, i + 300);
+    const sujetsLot = Object.values(sujets).filter((s) => lot.some((t) => t[0] === s.id));
+    const r = await store.api('POST', '/import', { sujets: sujetsLot, messages: lot });
+    ajoutes += r.messages || 0; Object.assign(ids, r.ids);
+  }
+  // Photos et documents joints (export « avec médias »)
+  const joints = msgs.filter((m) => m.fichier && medias[m.fichier]);
+  // Une photo sans texte va dans le sujet du message qui la précède (moins de 15 min), sinon dans « Autres »
+  const sujetDe = (m) => {
+    if (m.texte) return classer(m.texte);
+    const i = msgs.indexOf(m);
+    for (let k = i - 1; k >= 0; k--) { if (m.date - msgs[k].date > 15 * 60000) break; if (msgs[k].texte && !msgs[k].vide) return classer(msgs[k].texte); }
+    return SUJET_DIVERS.titre;
+  };
+  const manquants = [...new Set(joints.map(sujetDe))].filter((t) => !ids[cleSujet(t)] && !existants.find((x) => x.titre === t));
+  if (manquants.length) Object.assign(ids, (await store.api('POST', '/import', { sujets: manquants.map((t) => sujets[t]), messages: [] })).ids);
+  let nDocs = 0, n = 0;
+  for (const m of joints) {
+    n++; progres(`Pièces jointes ${n}/${joints.length}…`);
+    let blob = await medias[m.fichier].async('blob'); let nom = m.fichier;
+    const ext = nom.split('.').pop().toLowerCase();
+    const mime = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf',
+      doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }[ext] || 'application/octet-stream';
+    blob = new Blob([blob], { type: mime });
+    if (mime.startsWith('image/')) { blob = await reduireImage(blob); nom = nom.replace(/\.\w+$/, '') + '.jpg'; }
+    if (blob.size > 4 * 1024 * 1024) continue;
+    const titre = sujetDe(m);
+    const sid = ids[cleSujet(titre)] || existants.find((x) => x.titre === titre)?.id;
+    if (!sid) continue;
+    const r = await store.api('POST', '/import/document', { sujet_id: sid, famille: 'wa-' + m.fichier, titre: `Photo de ${m.auteur} (${m.date.toLocaleDateString('fr-FR')})`.replace('Photo', mime.startsWith('image/') ? 'Photo' : 'Document'),
+      type: 'fichier', nom_fichier: nom, mime: blob.type, contenu: await blobVersDataUrl(blob), texte: m.texte, auteur: m.auteur, cree: m.date.toISOString() });
+    if (!r.deja) nDocs++;
+  }
+  await store.rafraichir();
+  return `${ajoutes} nouveau${ajoutes > 1 ? 'x' : ''} message${ajoutes > 1 ? 's' : ''} sur ${tuples.length} lus (les autres étaient déjà là)${joints.length ? `, ${nDocs} pièce${nDocs > 1 ? 's' : ''} jointe${nDocs > 1 ? 's' : ''} ajoutée${nDocs > 1 ? 's' : ''}` : ''}.`;
 }
 function demanderTexte(question) {
   return new Promise((res) => {

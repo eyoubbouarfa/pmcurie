@@ -175,3 +175,27 @@ input.code{font-weight:800;letter-spacing:2px;text-transform:uppercase;border:2p
 select{appearance:auto}
 .aide ol{margin:8px 0 12px;padding-left:20px;line-height:1.5;font-size:14px}
 .aide b{display:block;margin-top:6px}
+.periode{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.periode b{font-size:15px;text-align:center;flex:1}
+.jour-ligne{display:flex;gap:12px;background:var(--blanc);border-radius:14px;padding:10px 12px;align-items:flex-start}
+.jour-ligne.auj{outline:2px solid var(--encre)}
+.jour-tete{width:40px;flex-shrink:0;display:flex;flex-direction:column;align-items:center}
+.jour-tete small{font-size:11px;font-weight:700;color:var(--gris2)}
+.jour-tete b{font-family:Fredoka,sans-serif;font-size:20px}
+.jour-evts{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:4px}
+.puce-evt{display:block;background:var(--peche);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--encre);text-decoration:none}
+.puce-evt.prov{background:var(--beurre);border:1.5px dashed var(--encre)}
+.mois{background:var(--blanc);border-radius:18px;padding:10px}
+.mois-tete,.mois-grille{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.mois-tete span{font-size:12px;font-weight:800;color:var(--gris2);padding:4px 0}
+.case{position:relative;min-height:44px;border:none;border-radius:10px;background:transparent;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.case.hors{color:#B9B2A6}
+.case.auj span{background:var(--encre);color:#fff;border-radius:12px;padding:2px 7px}
+.case.choisi{outline:2px solid var(--corail)}
+.pastilles{display:flex;gap:3px;align-items:center;min-height:9px}
+.pastilles i{width:9px;height:9px;border-radius:5px;border:1.5px solid var(--encre)}
+.pastilles i.c{background:#F4A58C}
+.pastilles i.p{background:#FFC94A}
+.pastilles b{font-size:10px;line-height:1}
+.legende{display:flex;gap:14px;font-size:12px;color:var(--gris);align-items:center}
+.legende i{display:inline-block;width:10px;height:10px;border-radius:5px;border:1.5px solid var(--encre);margin-right:5px;vertical-align:-1px}

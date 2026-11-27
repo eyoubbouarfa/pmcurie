@@ -1,0 +1,16 @@
+# Serveur de l'appli P. et M. Curie (Cloudflare Worker + base D1)
+name = "pmcurie-api"
+main = "serveur/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pmcurie"
+database_id = "c48585b1-b2d1-4d02-8e23-db326f804b6e"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[observability]
+enabled = true
