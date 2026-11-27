@@ -13,7 +13,7 @@ function compterVote(v, reponses, moiId, membres = []) {
   const comptes = v.options.map((_, i) => (v.comptes_importes ? v.comptes_importes[i] || 0 : 0) + nouveaux(i).length);
   const noms = v.options.map((_, i) => [...importes(i).map((n) => reponses.some((r) => r.user_id === moiId && r.choix.includes(i) && prenom(moiId) === n) ? 'Toi' : n), ...nouveaux(i).map((r) => nom(r.user_id))]);
   const mien = reponses.find((r) => r.user_id === moiId);
-  const votants = new Set([...(v.votants_importes || []).flat(), ...reponses.map((r) => r.user_id)]).size;
+  const votants = new Set([...(v.votants_importes || []).flat(), ...reponses.filter((r) => r.choix.length).map((r) => prenom(r.user_id) || r.user_id)]).size;
   return { ...v, comptes, noms, votants, sans_comptes: !v.comptes_importes && reponses.length === 0 && !!v.resultat, mes_choix: mien ? mien.choix : [] };
 }
 

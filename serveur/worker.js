@@ -306,7 +306,7 @@ async function router(req, env, ctx) {
       if (!pose.meta?.changes) {
         const ancien = await conf(env, "import_en_cours");
         const repris = Date.now() - Date.parse(ancien) > 90000 && (await env.DB.prepare("UPDATE conf SET v=? WHERE k='import_en_cours' AND v=?").bind(maintenant(), ancien).run()).meta?.changes;
-        if (!repris) throw new Erreur("Un chargement est déjà en cours. Patiente une minute.");
+        if (!repris) return json({ attendre: true });
       }
     }
     const h = corps, st = [], ids = {}, titres = {};
@@ -327,13 +327,14 @@ async function router(req, env, ctx) {
       st.push(env.DB.prepare("INSERT OR IGNORE INTO messages(id,sujet_id,auteur_id,auteur_nom,texte,cree,cle) VALUES(?,?,?,?,?,?,?)").bind(id(), ids[s], null, txt(nom, 40), txt(texte, 4000), iso(cree), k));
     }
     const nMessages = await lots(env, st.splice(0));
-    const votesExistants = (await env.DB.prepare("SELECT id, sujet_id, question, comptes_importes FROM votes").all()).results;
+    const votesExistants = (await env.DB.prepare("SELECT id, sujet_id, question, comptes_importes, votants_importes, resultat FROM votes").all()).results;
     for (const v of h.votes || []) {
       if (!ids[v.sujet]) continue;
       const deja = votesExistants.find((x) => x.sujet_id === ids[v.sujet] && x.question === txt(v.question, 160));
       if (deja) {
         // Vote déjà là : on met à jour les chiffres venus de WhatsApp
-        if (deja.comptes_importes && v.comptes) st.push(env.DB.prepare("UPDATE votes SET comptes_importes=?, votants_importes=?, resultat=? WHERE id=?")
+        const change = deja.comptes_importes && v.comptes && (deja.comptes_importes !== JSON.stringify(v.comptes) || (deja.votants_importes || null) !== (v.votants ? JSON.stringify(v.votants) : null) || (deja.resultat || null) !== (v.resultat || null));
+        if (change) st.push(env.DB.prepare("UPDATE votes SET comptes_importes=?, votants_importes=?, resultat=? WHERE id=?")
           .bind(JSON.stringify(v.comptes), v.votants ? JSON.stringify(v.votants) : null, v.resultat || null, deja.id));
         continue;
       }

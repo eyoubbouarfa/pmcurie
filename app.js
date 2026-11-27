@@ -543,7 +543,7 @@ async function pageAgenda() {
       const l = duJour(d); const hors = d.getMonth() !== premier.getMonth();
       const cls = [hors ? 'hors' : '', d.toDateString() === auj ? 'auj' : '', choisi && d.toDateString() === choisi.toDateString() ? 'choisi' : '', l.length ? 'evt' : ''].join(' ');
       return `<button class="case ${cls}" data-jour="${d.toISOString()}" aria-label="${esc(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d))}${l.length ? `, ${l.length} date${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span>${l.length ? `<span class="pastilles">${l.slice(0, 3).map((e) => `<i class="${e.statut === 'provisoire' ? 'p' : 'c'}"></i>`).join('')}${l.length > 3 ? '<b>+</b>' : ''}</span>` : ''}</button>`;
-    }).join('')}</div></div><div class="legende"><span><i style="background:#F4A58C"></i>Confirmée</span><span><i style="background:#FFC94A"></i>Provisoire</span></div>`;
+    }).join('')}</div></div><div class="legende"><span><i style="background:#D8A48D"></i>Confirmée</span><span><i style="background:#DDBB7E"></i>Provisoire</span></div>`;
     const montrer = choisi && choisi.getMonth() === premier.getMonth() ? duJour(choisi) : evts.filter((e) => { const d = new Date(e.debut); return d.getMonth() === premier.getMonth() && d.getFullYear() === premier.getFullYear(); });
     corps += `<h3 class="titre-groupe">${choisi && choisi.getMonth() === premier.getMonth() ? esc(jourLong(choisi)) : 'Ce mois-ci'}</h3>${montrer.map(carteAvecSujet).join('') || '<p class="petit">Rien ce jour-là.</p>'}`;
   }
@@ -749,7 +749,7 @@ function brancherActions(sujetId, sujet, votes, docs) {
     if (a === 'charger-historique') {
       if (etat.importEnCours) return; etat.importEnCours = true;
       const p = document.getElementById('imp'); b.disabled = true;
-      try { await chargerHistorique((m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); toast('Historique chargé.'); location.hash = '#sujets'; rendre(); }
+      try { const bilan = await chargerHistorique((m) => { const q = document.getElementById('imp'); if (q) q.textContent = m; }); ouvrirModal(`<h2>Historique</h2><p>${esc(bilan)}</p><button class="btn" onclick="location.hash='#sujets';this.closest('.modale').remove()">Voir les sujets</button>`); }
       catch (e) { const q = document.getElementById('imp'); if (q) q.textContent = e.message; b.disabled = false; }
       finally { etat.importEnCours = false; }
     }
@@ -781,6 +781,15 @@ function modalVote(sujetId) {
 }
 
 /* ---------------------------------------------------------- historique WhatsApp */
+async function importer(corps, progres) {
+  for (let essai = 0; essai < 30; essai++) {
+    const r = await store.api('POST', '/import', corps);
+    if (!r.attendre) return r;
+    progres && progres('Un autre chargement se termine, je patiente…');
+    await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  throw new Error('Le chargement précédent ne se termine pas. Réessaie dans une minute.');
+}
 async function dechiffrer(enveloppe, code) {
   const d = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
@@ -800,14 +809,18 @@ async function chargerHistorique(progres) {
     try { h = await dechiffrer(enveloppe, saisi.trim().toUpperCase()); } catch (e2) { throw new Error('Code incorrect.'); }
   }
   progres('Sujets, messages, votes et dates…');
-  const { ids: idDe } = await store.api('POST', '/import', { ...h, documents: [] });
-  let n = 0;
+  const r0 = await importer({ ...h, documents: [] }, progres);
+  const idDe = r0.ids;
+  let n = 0, nDocs = 0;
   for (const d of h.documents) {
     n++; progres(`Documents ${n}/${h.documents.length}…`);
-    await store.api('POST', '/import/document', { sujet_id: idDe[d.sujet], famille: d.famille, titre: d.titre, type: d.type, nom_fichier: d.nom_fichier || null,
+    const r = await store.api('POST', '/import/document', { sujet_id: idDe[d.sujet], famille: d.famille, titre: d.titre, type: d.type, nom_fichier: d.nom_fichier || null,
       mime: d.mime || null, contenu: d.contenu || null, url: d.url || null, texte: d.texte || '', auteur: d.auteur || '' });
+    if (!r.deja) nDocs++;
   }
   await store.rafraichir();
+  const total = (r0.messages || 0) + (r0.autres || 0) + nDocs;
+  return total ? `${total} élément${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''} ou mis à jour (${r0.messages || 0} message${r0.messages > 1 ? 's' : ''}, ${r0.autres || 0} vote${r0.autres > 1 ? 's' : ''} ou date${r0.autres > 1 ? 's' : ''}, ${nDocs} document${nDocs > 1 ? 's' : ''}).` : 'Rien de nouveau : tout était déjà à jour.';
 }
 async function importerWhatsApp(fichier, progres) {
   progres('Lecture du fichier…');
@@ -831,7 +844,7 @@ async function importerWhatsApp(fichier, progres) {
     progres(`Messages ${Math.min(i + 300, tuples.length)}/${tuples.length}…`);
     const lot = tuples.slice(i, i + 300);
     const sujetsLot = Object.values(sujets).filter((s) => lot.some((t) => t[0] === s.id));
-    const r = await store.api('POST', '/import', { sujets: sujetsLot, messages: lot, suite: i > 0 });
+    const r = i > 0 ? await store.api('POST', '/import', { sujets: sujetsLot, messages: lot, suite: true }) : await importer({ sujets: sujetsLot, messages: lot }, progres);
     ajoutes += r.messages || 0; Object.assign(ids, r.ids);
   }
   // Photos et documents joints (export « avec médias »)
@@ -863,7 +876,7 @@ async function importerWhatsApp(fichier, progres) {
     if (!r.deja) nDocs++;
   }
   await store.rafraichir();
-  return `${ajoutes} nouveau${ajoutes > 1 ? 'x' : ''} message${ajoutes > 1 ? 's' : ''} sur ${tuples.length} lus (les autres étaient déjà là)${joints.length ? `, ${nDocs} pièce${nDocs > 1 ? 's' : ''} jointe${nDocs > 1 ? 's' : ''} ajoutée${nDocs > 1 ? 's' : ''}` : ''}.`;
+  return `${ajoutes} nouveau${ajoutes > 1 ? 'x' : ''} message${ajoutes > 1 ? 's' : ''} sur ${tuples.length} lus${ajoutes < tuples.length ? ' (les autres étaient déjà là)' : ''}${joints.length ? `, ${nDocs} pièce${nDocs > 1 ? 's' : ''} jointe${nDocs > 1 ? 's' : ''} ajoutée${nDocs > 1 ? 's' : ''}` : ''}.`;
 }
 function demanderTexte(question) {
   return new Promise((res) => {
@@ -898,15 +911,15 @@ function fermerModal() { const ouverte = document.querySelector('.modale'); docu
 
 function illuEcole() {
   return `<svg width="100%" height="190" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="320" cy="52" r="26" fill="#FFC94A"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#BFE3D6"/>
-    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#1E2340" stroke-width="2.5"/>
-    <path d="M108 82 L195 38 L282 82Z" fill="#E8553B" stroke="#1E2340" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="195" cy="64" r="9" fill="#FFF7EE" stroke="#1E2340" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#1E2340" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <rect x="138" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#D9F0EA" stroke="#1E2340" stroke-width="2"/>
-    <rect x="181" y="118" width="28" height="44" rx="3" fill="#1C7C7D" stroke="#1E2340" stroke-width="2"/>
-    <rect x="166" y="97" width="58" height="18" rx="3" fill="#FFC94A" stroke="#1E2340" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#1E2340">ÉCOLE</text>
-    <circle cx="70" cy="132" r="22" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#1E2340"/>
-    <circle cx="318" cy="138" r="16" fill="#6FBF8E" stroke="#1E2340" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#1E2340"/></svg>`;
+    <circle cx="320" cy="52" r="26" fill="#DDBB7E"/><path d="M0 160 Q90 130 190 150 T390 140 V190 H0Z" fill="#D6E2DA"/>
+    <rect x="120" y="78" width="150" height="84" rx="6" fill="#fff" stroke="#2F3240" stroke-width="2.5"/>
+    <path d="M108 82 L195 38 L282 82Z" fill="#C68A72" stroke="#2F3240" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="195" cy="64" r="9" fill="#F7F4EF" stroke="#2F3240" stroke-width="2"/><path d="M195 58 V64 H200" stroke="#2F3240" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="138" y="96" width="24" height="22" rx="3" fill="#E1EAE5" stroke="#2F3240" stroke-width="2"/><rect x="228" y="96" width="24" height="22" rx="3" fill="#E1EAE5" stroke="#2F3240" stroke-width="2"/>
+    <rect x="181" y="118" width="28" height="44" rx="3" fill="#4E6E68" stroke="#2F3240" stroke-width="2"/>
+    <rect x="166" y="97" width="58" height="18" rx="3" fill="#DDBB7E" stroke="#2F3240" stroke-width="2"/><text x="195" y="110.5" text-anchor="middle" font-family="Fredoka, Nunito, sans-serif" font-size="12" font-weight="600" letter-spacing="1" fill="#2F3240">ÉCOLE</text>
+    <circle cx="70" cy="132" r="22" fill="#9DB5A0" stroke="#2F3240" stroke-width="2.5"/><rect x="67" y="150" width="6" height="16" fill="#2F3240"/>
+    <circle cx="318" cy="138" r="16" fill="#9DB5A0" stroke="#2F3240" stroke-width="2.5"/><rect x="315" y="150" width="6" height="14" fill="#2F3240"/></svg>`;
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
