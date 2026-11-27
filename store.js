@@ -4,10 +4,13 @@ import { CONFIG } from './config.js';
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 const nowIso = () => new Date().toISOString();
 
-function compterVote(v, reponses, moiId) {
+function compterVote(v, reponses, moiId, membres = []) {
   const comptes = v.options.map((_, i) => (v.comptes_importes ? v.comptes_importes[i] || 0 : 0) + reponses.filter((r) => r.choix.includes(i)).length);
+  const nom = (id) => (id === moiId ? 'Toi' : membres.find((m) => m.user_id === id)?.prenom || 'Un parent');
+  const noms = v.options.map((_, i) => [...(v.votants_importes ? v.votants_importes[i] || [] : []), ...reponses.filter((r) => r.choix.includes(i)).map((r) => nom(r.user_id))]);
   const mien = reponses.find((r) => r.user_id === moiId);
-  return { ...v, comptes, sans_comptes: !v.comptes_importes && reponses.length === 0 && !!v.resultat, mes_choix: mien ? mien.choix : [] };
+  const votants = new Set([...(v.votants_importes || []).flat(), ...reponses.map((r) => r.user_id)]).size;
+  return { ...v, comptes, noms, votants, sans_comptes: !v.comptes_importes && reponses.length === 0 && !!v.resultat, mes_choix: mien ? mien.choix : [] };
 }
 
 /* ---------------------------------------------------------------- DÉMO */
@@ -27,7 +30,7 @@ class LocalStore {
     SEED.sujets.forEach((s) => d.sujets.push({ ...s, cree: '2026-09-25T00:00' }));
     SEED.messages.forEach(([sujet, nom, cree, texte]) => d.messages.push({ id: uid(), sujet_id: sujet, auteur_nom: nom, auteur_id: null, texte, cree }));
     SEED.votes.forEach((v) => d.votes.push({ id: uid(), sujet_id: v.sujet, question: v.question, options: v.options, multiple: v.multiple,
-      comptes_importes: v.comptes, resultat: v.resultat || null, cloture: v.cloture, auteur_nom: v.auteur, cree: v.cree }));
+      comptes_importes: v.comptes, votants_importes: v.votants || null, resultat: v.resultat || null, cloture: v.cloture, auteur_nom: v.auteur, cree: v.cree }));
     SEED.evenements.forEach((e) => d.evenements.push({ id: uid(), sujet_id: e.sujet, titre: e.titre, debut: e.debut, lieu: e.lieu, statut: e.statut, source: e.source }));
     SEED.documents.forEach((x) => d.documents.push({ id: uid(), sujet_id: x.sujet, famille: x.famille, titre: x.titre, version: x.version, type: x.type,
       nom_fichier: x.nom_fichier || null, mime: x.mime || null, url: x.url || null, texte: x.texte || '', auteur_nom: x.auteur || '', cree: '2026-10-16T10:43' }));
@@ -71,7 +74,7 @@ class LocalStore {
   async envoyer(sujet_id, texte) { const me = this.d.me; this.d.messages.push({ id: uid(), sujet_id, texte, auteur_nom: me.prenom, auteur_id: me.user_id, cree: nowIso() }); this._save(); }
 
   async votes(sujet_id) {
-    return this.d.votes.filter((v) => !sujet_id || v.sujet_id === sujet_id).map((v) => compterVote(v, this.d.reponses.filter((r) => r.vote_id === v.id), this.d.me?.user_id));
+    return this.d.votes.filter((v) => !sujet_id || v.sujet_id === sujet_id).map((v) => compterVote(v, this.d.reponses.filter((r) => r.vote_id === v.id), this.d.me?.user_id, this.d.membres));
   }
   async creerVote(v) { this.d.votes.push({ id: uid(), cree: nowIso(), auteur_nom: this.d.me.prenom, comptes_importes: null, resultat: null, ...v }); this._save(); }
   async voter(vote_id, choix) {
@@ -147,7 +150,7 @@ class ApiStore {
   async messages(sujet_id) { return (this.c?.messages || []).filter((m) => !sujet_id || m.sujet_id === sujet_id); }
   async envoyer(sujet_id, texte) { return this._apres(this.api('POST', '/messages', { sujet_id, texte })); }
 
-  async votes(sujet_id) { return (this.c?.votes || []).filter((v) => !sujet_id || v.sujet_id === sujet_id).map((v) => compterVote(v, v.reponses || [], this.c.moi.user_id)); }
+  async votes(sujet_id) { return (this.c?.votes || []).filter((v) => !sujet_id || v.sujet_id === sujet_id).map((v) => compterVote(v, v.reponses || [], this.c.moi.user_id, this.c.membres || [])); }
   async creerVote(v) { return this._apres(this.api('POST', '/votes', v)); }
   async voter(vote_id, choix) { return this._apres(this.api('POST', `/votes/${vote_id}/voter`, { choix })); }
 

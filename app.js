@@ -56,13 +56,14 @@ async function rendre() {
   if (me.statut === 'refuse') return ecranRefus();
   const h = (location.hash || '#sujets').slice(1);
   if (h.startsWith('sujet-')) return pageSujet(h.slice(6));
-  const pages = { sujets: pageSujets, agenda: pageAgenda, docs: pageDocs, groupe: pageGroupe };
+  etat.aVoter = (await store.votes()).filter((v) => new Date(v.cloture) > new Date() && !v.mes_choix.length).length;
+  const pages = { sujets: pageSujets, votes: pageVotes, agenda: pageAgenda, docs: pageDocs, groupe: pageGroupe };
   await (pages[h] || pageSujets)();
 }
 
 const nav = (actif) => `<nav class="nav">
-  ${[['sujets', 'Sujets'], ['agenda', 'Agenda'], ['docs', 'Documents'], ['groupe', 'Groupe']].map(([k, l]) =>
-    `<a href="#${k}" class="${actif === k ? 'actif' : ''}">${ico(k)}<span>${l}</span></a>`).join('')}
+  ${[['sujets', 'Sujets'], ['votes', 'Votes'], ['agenda', 'Agenda'], ['docs', 'Documents'], ['groupe', 'Groupe']].map(([k, l]) =>
+    `<a href="#${k}" class="${actif === k ? 'actif' : ''}">${ico(k === 'votes' ? 'vote' : k)}<span>${l}</span>${k === 'votes' && etat.aVoter ? `<b class="nav-pastille" aria-label="${etat.aVoter} vote${etat.aVoter > 1 ? 's' : ''} à faire">${etat.aVoter}</b>` : ''}</a>`).join('')}
 </nav>`;
 const bandeauDemo = () => store.mode === 'demo' ? `<div class="demo">Mode démo : les données restent sur ce téléphone</div>` : '';
 
@@ -233,7 +234,8 @@ async function pageSujet(id) {
   marquerVu(id);
   const mesEvts = evts.filter((e) => e.sujet_id === id);
   const admin = me.role === 'admin';
-  const fil = [...msgs.map((m) => ({ t: 'm', d: m.cree, m })), ...votes.map((v) => ({ t: 'v', d: v.cree, v }))].sort((a, b) => a.d.localeCompare(b.d));
+  const ouvertsIci = votes.filter((v) => new Date(v.cloture) > new Date());
+  const fil = [...msgs.map((m) => ({ t: 'm', d: m.cree, m })), ...votes.filter((v) => !ouvertsIci.includes(v)).map((v) => ({ t: 'v', d: v.cree, v }))].sort((a, b) => a.d.localeCompare(b.d));
   let corps = '';
   if (etat.onglet === 'discussion') {
     let jourPrec = '';
@@ -270,6 +272,7 @@ async function pageSujet(id) {
     <div class="fil" id="fil">
       ${s.a_retenir || admin ? `<div class="retenir">${ico('epingle', 18)}<div class="flex1"><b>À retenir :</b> ${esc(s.a_retenir || 'Rien pour le moment.')}</div>
         ${admin ? `<button class="lien-btn" data-act="edit-retenir">Modifier</button>` : ''}</div>` : ''}
+      ${etat.onglet === 'discussion' && ouvertsIci.length ? `<div class="votes-epingles"><small class="etiquette-vote">VOTE${ouvertsIci.length > 1 ? 'S' : ''} EN COURS</small>${ouvertsIci.map(carteVote).join('')}</div>` : ''}
       ${corps}
     </div>
     ${etat.onglet === 'discussion' ? `<form class="saisie" id="f-msg">
@@ -280,7 +283,7 @@ async function pageSujet(id) {
     </form>` : `<div class="saisie"><button class="btn flex1" data-act="${etat.onglet === 'docs' ? 'ajout-doc' : 'ajout-evt'}">${etat.onglet === 'docs' ? '+ Ajouter un document' : '+ Ajouter une date'}</button></div>`}
   </div>`;
 
-  const fl = document.getElementById('fil'); if (etat.onglet === 'discussion') fl.scrollTop = fl.scrollHeight;
+  const fl = document.getElementById('fil'); if (etat.onglet === 'discussion' && !ouvertsIci.length) fl.scrollTop = fl.scrollHeight;
   $app.querySelectorAll('[data-onglet]').forEach((b) => b.onclick = () => { etat.onglet = b.dataset.onglet; pageSujet(id); });
   const ta = document.getElementById('msg');
   if (ta) {
@@ -312,7 +315,7 @@ function carteVote(v) {
   const total = v.comptes.reduce((a, b) => a + b, 0);
   const max = Math.max(...v.comptes);
   return `<div class="vote" data-vote="${v.id}">
-    <div class="vote-tete"><small>${ouvert ? `VOTE · CLÔTURE ${esc(jour(v.cloture).toUpperCase())} ${heure(v.cloture)}` : 'VOTE CLOS'}</small><small>${v.sans_comptes ? '' : total + ' votes'}</small></div>
+    <div class="vote-tete"><small>${ouvert ? `VOTE · CLÔTURE ${esc(jour(v.cloture).toUpperCase())} ${heure(v.cloture)}` : 'VOTE CLOS'}</small><small>${v.sans_comptes ? '' : (v.votants ? `${v.votants} parent${v.votants > 1 ? 's' : ''} · ` : '') + total + ' voix'}</small></div>
     <b>${esc(v.question)}</b>
     ${v.options.map((o, i) => {
       const pct = total ? Math.round(v.comptes[i] / total * 100) : 0;
@@ -320,10 +323,11 @@ function carteVote(v) {
       const gagnant = !ouvert && total && v.comptes[i] === max;
       return `<button class="option ${choisi ? 'choisi' : ''} ${gagnant ? 'gagnant' : ''}" data-opt="${i}" ${ouvert ? '' : 'disabled'}>
         <span class="option-l"><span>${esc(o)}</span><span>${v.sans_comptes ? '' : `${v.comptes[i]} · ${pct}%`}</span></span>
-        ${v.sans_comptes ? '' : `<span class="barre"><span style="width:${pct}%"></span></span>`}</button>`;
+        ${v.sans_comptes ? '' : `<span class="barre"><span style="width:${pct}%"></span></span>`}
+        ${v.noms && v.noms[i] && v.noms[i].length ? `<span class="votants">${esc(v.noms[i].slice(0, 8).join(', '))}${v.noms[i].length > 8 ? ` et ${v.noms[i].length - 8} autres` : ''}</span>` : ''}</button>`;
     }).join('')}
     ${v.resultat ? `<div class="resultat-vote">${esc(v.resultat)}</div>` : ''}
-    ${ouvert ? `<small class="petit">${v.multiple ? 'Plusieurs choix possibles.' : 'Un seul choix.'} Par ${esc(v.auteur_nom)}</small>` : ''}
+    ${ouvert ? `<small class="petit">${v.mes_choix.length ? '<b class="ok">Tu as voté.</b> Touche un choix pour modifier. ' : '<b class="a-voter">À toi de voter.</b> '}${v.multiple ? 'Plusieurs choix possibles.' : 'Un seul choix.'} Lancé par ${esc(v.auteur_nom)}</small>` : ''}
   </div>`;
 }
 
@@ -338,6 +342,25 @@ function carteEvt(e) {
         <button class="lien-btn" data-act="evt-ics" data-id="${e.id}">Ajouter à mon calendrier</button>
         <button class="lien-btn rouge" data-act="evt-suppr" data-id="${e.id}">Supprimer</button>
       </div></div></div>`;
+}
+
+/* ---------------------------------------------------------- votes */
+async function pageVotes() {
+  const [votes, sujets] = await Promise.all([store.votes(), store.sujets()]);
+  const maint = new Date();
+  const enCours = votes.filter((v) => new Date(v.cloture) > maint).sort((a, b) => (a.mes_choix.length - b.mes_choix.length) || a.cloture.localeCompare(b.cloture));
+  const finis = votes.filter((v) => new Date(v.cloture) <= maint).sort((a, b) => b.cloture.localeCompare(a.cloture));
+  const titre = (id) => sujets.find((s) => s.id === id)?.titre || '';
+  const bloc = (v) => `<div class="pile-vote"><a class="mini-sujet" href="#sujet-${v.sujet_id}">${esc(titre(v.sujet_id))} ›</a>${carteVote(v)}</div>`;
+  $app.innerHTML = `${bandeauDemo()}<div class="ecran">
+    <header class="entete"><h1>Votes</h1></header>
+    <div class="pad pile">
+      ${etat.aVoter ? `<div class="alerte-vote">${ico('vote', 20)}<span>${etat.aVoter} vote${etat.aVoter > 1 ? 's' : ''} attend${etat.aVoter > 1 ? 'ent' : ''} ta réponse.</span></div>` : ''}
+      <h3 class="titre-groupe">En cours (${enCours.length})</h3>
+      ${enCours.map(bloc).join('') || '<p class="petit">Aucun vote en cours. Pour en lancer un, ouvre un sujet et touche « + ».</p>'}
+      ${finis.length ? `<details class="passes"><summary>Votes terminés (${finis.length})</summary><div class="pile">${finis.map(bloc).join('')}</div></details>` : ''}
+    </div></div>${nav('votes')}`;
+  brancherActions(null, null, votes, []);
 }
 
 /* ---------------------------------------------------------- documents */

@@ -42,6 +42,7 @@ function init(env) {
   ].map((q) => env.DB.prepare(q))).then(async () => {
     // Migration : clé unique par message, pour importer plusieurs fois sans doublon
     try { await env.DB.prepare("ALTER TABLE messages ADD COLUMN cle TEXT").run(); } catch (e) {}
+    try { await env.DB.prepare("ALTER TABLE votes ADD COLUMN votants_importes TEXT").run(); } catch (e) {}
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS msg_cle ON messages(cle)").run();
     if (env.CODE_PARENTS && env.CODE_DELEGUES) await env.DB.prepare("INSERT OR IGNORE INTO conf(k,v) VALUES('code_parents',?),('code_delegues',?)").bind(env.CODE_PARENTS, env.CODE_DELEGUES).run();
   }).catch((e) => { PRET = null; throw e; });
@@ -166,7 +167,7 @@ async function router(req, env, ctx) {
       q(`SELECT * FROM membres ${admin ? "WHERE statut != 'refuse'" : "WHERE statut = 'valide'"} ORDER BY cree`)]);
     return json({
       moi: public_(moi), sujets, messages, evenements, documents,
-      votes: votes.map((v) => ({ ...v, options: JSON.parse(v.options), multiple: !!v.multiple, comptes_importes: v.comptes_importes ? JSON.parse(v.comptes_importes) : null,
+      votes: votes.map((v) => ({ ...v, options: JSON.parse(v.options), multiple: !!v.multiple, comptes_importes: v.comptes_importes ? JSON.parse(v.comptes_importes) : null, votants_importes: v.votants_importes ? JSON.parse(v.votants_importes) : null,
         reponses: reponses.filter((r) => r.vote_id === v.id).map((r) => ({ user_id: r.membre_id, choix: JSON.parse(r.choix) })) })),
       membres: membres.map(public_),
       reglages: admin ? { code_invitation: await conf(env, "code_parents"), code_admin: await conf(env, "code_delegues") } : null,
@@ -292,8 +293,8 @@ async function router(req, env, ctx) {
     const votesExistants = (await env.DB.prepare("SELECT sujet_id, question FROM votes").all()).results;
     for (const v of h.votes || []) {
       if (!ids[v.sujet] || votesExistants.some((x) => x.sujet_id === ids[v.sujet] && x.question === txt(v.question, 160))) continue;
-      st.push(env.DB.prepare("INSERT INTO votes(id,sujet_id,question,options,multiple,comptes_importes,resultat,cloture,auteur_nom,cree) VALUES(?,?,?,?,?,?,?,?,?,?)")
-        .bind(id(), ids[v.sujet], txt(v.question, 160), JSON.stringify(v.options), v.multiple ? 1 : 0, v.comptes ? JSON.stringify(v.comptes) : null, v.resultat || null, iso(v.cloture), txt(v.auteur, 40), iso(v.cree)));
+      st.push(env.DB.prepare("INSERT INTO votes(id,sujet_id,question,options,multiple,comptes_importes,votants_importes,resultat,cloture,auteur_nom,cree) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(id(), ids[v.sujet], txt(v.question, 160), JSON.stringify(v.options), v.multiple ? 1 : 0, v.comptes ? JSON.stringify(v.comptes) : null, v.votants ? JSON.stringify(v.votants) : null, v.resultat || null, iso(v.cloture), txt(v.auteur, 40), iso(v.cree)));
     }
     const evtsExistants = (await env.DB.prepare("SELECT titre, debut FROM evenements").all()).results;
     for (const e of h.evenements || []) {

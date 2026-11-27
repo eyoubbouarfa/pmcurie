@@ -63,7 +63,7 @@ input.code{font-weight:800;letter-spacing:2px;text-transform:uppercase;border:2p
 .resultat span{font-size:12px;color:var(--gris);margin-left:6px}
 .resultat p{margin:4px 0 0;font-size:14px}
 
-.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--blanc);border-top:1.5px solid #EADFD2;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--blanc);border-top:1.5px solid #EADFD2;display:grid;grid-template-columns:repeat(5,1fr);z-index:5}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:800;color:var(--gris2);text-decoration:none}
 .nav a.actif{color:var(--corail)}
 
@@ -199,3 +199,11 @@ select{appearance:auto}
 .pastilles b{font-size:10px;line-height:1}
 .legende{display:flex;gap:14px;font-size:12px;color:var(--gris);align-items:center}
 .legende i{display:inline-block;width:10px;height:10px;border-radius:5px;border:1.5px solid var(--encre);margin-right:5px;vertical-align:-1px}
+.nav a{position:relative}
+.nav-pastille{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--corail);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.votants{display:block;font-size:12px;font-weight:600;color:var(--gris);margin-top:6px;line-height:1.35}
+.ok{color:var(--sarcelle-f)}.a-voter{color:var(--corail)}
+.votes-epingles{display:flex;flex-direction:column;gap:8px;background:var(--beurre);border-radius:20px;padding:10px}
+.etiquette-vote{font-size:11px;font-weight:800;letter-spacing:.5px;color:var(--encre);padding:0 4px}
+.pile-vote{display:flex;flex-direction:column;gap:4px}
+.alerte-vote{display:flex;gap:10px;align-items:center;background:var(--corail);color:#fff;border-radius:14px;padding:12px 14px;font-weight:800}
