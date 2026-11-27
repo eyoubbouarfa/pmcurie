@@ -873,7 +873,7 @@ function parClasse(valides) {
     const k = cleEnseignant(e.enseignant) || `?${e.niveau}`;
     const c = (classes[k] = classes[k] || { niveaux: new Set(), ecole: e.ecole, noms: {}, parents: [] });
     c.niveaux.add(e.niveau); c.noms[e.enseignant] = (c.noms[e.enseignant] || 0) + 1;
-    c.parents.push(`${m.prenom} (${e.prenom}, ${e.niveau})`);
+    c.parents.push({ parent: m.prenom, enfant: e.prenom, niveau: e.niveau });
   }));
   const l = Object.values(classes).map((c) => {
     const niveaux = [...c.niveaux].sort((a, b) => ordre.indexOf(a) - ordre.indexOf(b));
@@ -884,7 +884,8 @@ function parClasse(valides) {
   return ['Maternelle', 'Élémentaire'].map((ec) => {
     const c = l.filter((x) => x.ecole === ec); if (!c.length) return '';
     return `<h3 class="titre-groupe">${ec}</h3>${c.map((x) => `<div class="carte classe"><div class="rangee"><b class="flex1">${esc(x.nom)}</b><span class="etiq">${esc(x.niveaux.join('-'))}</span><span class="etiq">${x.parents.length} enfant${x.parents.length > 1 ? 's' : ''}</span></div>
-      <small class="bloc">${x.parents.map(esc).join(', ')}</small></div>`).join('')}`;
+      <div class="liste-classe">${x.parents.sort((p, q) => p.enfant.localeCompare(q.enfant)).map((p) => `<div class="ligne-classe"><span class="avatar petit" style="background:${couleurNom(p.parent)}">${esc(p.parent[0].toUpperCase())}</span>
+        <span class="flex1"><b>${esc(p.enfant)}</b>${x.niveaux.length > 1 ? ` <small>${esc(p.niveau)}</small>` : ''}<small class="bloc">${esc(p.parent)}</small></span></div>`).join('')}</div></div>`).join('')}`;
   }).join('');
 }
 

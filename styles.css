@@ -299,3 +299,9 @@ body[data-page=votes] .carte-vote,body[data-page=votes] .vote{border-color:#5B3F
 .aide summary b{display:inline}
 
 .btn.danger,.btn.danger:not(.secondaire){background:#C62828;box-shadow:none}
+
+.liste-classe{display:flex;flex-direction:column;margin-top:8px;border-top:1px solid var(--bord)}
+.ligne-classe{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--bord)}
+.ligne-classe:last-child{border-bottom:none}
+.ligne-classe small{color:var(--gris);font-size:12.5px}
+.avatar.petit{width:30px;height:30px;font-size:13px;flex-shrink:0}
